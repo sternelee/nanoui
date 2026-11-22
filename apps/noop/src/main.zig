@@ -30,14 +30,15 @@ pub fn main(init: std.process.Init) !void {
     state.notch = try app.newWindow(.{
         .title = "noop",
         // Born closed and closed for good where size is concerned: a
-        // capsule over the notch's row, exactly as wide as what it says.
+        // capsule over the notch's row, exactly as wide as what it says,
+        // plus a wing's spread each side it can draw without being resized.
         // The open island is the panel window (`openPanel` below), not
         // this one grown: a resized window is a live resize whose layer
         // flashes, and a wide window here would eat the clicks of
         // everything around the notch while saying nothing.
-        .width = view.closed,
+        .width = view.capsule_w,
         .height = state.row_h,
-        .x = scr.frame.x + (scr.frame.width - view.closed) / 2,
+        .x = scr.frame.x + (scr.frame.width - view.capsule_w) / 2,
         .y = scr.frame.y,
         .resizable = false,
         .decorations = false,
@@ -65,9 +66,9 @@ fn openPanel(state: *app_state.State) void {
     const scr = app_state.islandScreen() orelse return;
     state.panel = state.app.newWindow(.{
         .title = "noop island",
-        .width = view.width,
+        .width = view.panel_w,
         .height = state.open_h,
-        .x = scr.frame.x + (scr.frame.width - view.width) / 2,
+        .x = scr.frame.x + (scr.frame.width - view.panel_w) / 2,
         .y = scr.frame.y,
         .resizable = false,
         .decorations = false,

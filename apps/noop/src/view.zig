@@ -16,7 +16,6 @@ pub const closed: f32 = 224;
 pub const open_extra: f32 = 214;
 /// How many rows the open island lists before it says how many more.
 const max_rows: usize = 4;
-
 const dark: ui.Color = .hex(0x0e0e12);
 const row_hover: ui.Color = .hex(0x1c1c24);
 const white: ui.Color = .hex(0xf2f2f7);
@@ -28,8 +27,14 @@ const violet: ui.Color = .hex(0xa78bfa);
 
 /// The bottom's corner radius: the notch's own, so the island reads as
 /// extruded from the screen rather than laid on it. The top is square,
-/// cut straight from the screen's top edge.
+/// cut straight from the screen's top edge, and the wings are as deep.
 const shape_r: f32 = 16;
+/// The closed window's width: the island plus a wing's spread on each side,
+/// so the wings are in the capsule's window too and the handoff to the
+/// panel's window is the same pixels.
+pub const capsule_w: f32 = closed + 2 * shape_r;
+/// The open island's window: as much room again for the wings.
+pub const panel_w: f32 = width + 2 * shape_r;
 
 pub fn view(self: *app_state.State, c: *ui.Context) void {
     // The open island's window never changes size: the springs grow the
@@ -53,27 +58,13 @@ pub fn view(self: *app_state.State, c: *ui.Context) void {
     });
     const iw = f.width orelse closed;
     const ih = f.height orelse self.row_h;
-    // The island's shape: square along the screen's top edge, rounded
-    // only underneath — a square piece over a same-colored capsule,
-    // their overlap hiding the capsule's upper rounding.
-    const isle = ui.div(c).absolute().offset((c.size.w - iw) / 2, 0).row().itemsCenter().clip().control().motion(f)
-        .scaleAnchor(0.5, 0);
-    defer isle.end();
-    ui.div(c).absolute().offset(0, 0).wFull().h(ih - shape_r).bg(dark).end();
-    ui.div(c).absolute().offset(0, ih - 2 * shape_r).wFull().h(2 * shape_r).roundedFull().bg(dark).end();
     // Open: the pointer is on it, something is waiting, or a run is going.
-    self.hover_panel = isle.hovered();
+    self.hover_panel = island(self, c, iw, ih, ih > self.row_h + 8);
     // Resting (near enough: springs settle asymptotically) and closed:
     // the moment the panel window can leave the screen.
     const settled = (@abs(iw - closed) < 0.5 or @abs(iw - width) < 0.5) and
         (@abs(ih - self.row_h) < 0.5 or @abs(ih - self.open_h) < 0.5);
     self.panel_rests = !open and settled;
-    const body = ui.div(c).column().px(14).pt(8).pb(10).gap(8).sizeFull();
-    defer body.end();
-    header(self, c, ih > self.row_h + 8);
-    if (ih > self.row_h + 8) {
-        if (self.screen == .run) run(self, c) else list(self, c);
-    }
     // Last, having drawn this frame: whether the panel window should be
     // on screen at all.
     self.syncPanel();
@@ -86,17 +77,52 @@ pub fn view(self: *app_state.State, c: *ui.Context) void {
 /// it open, and at rest the two draw the same pixels in the same place,
 /// so the handoff in either direction is nothing to see.
 pub fn capsule(self: *app_state.State, c: *ui.Context) void {
-    // The same shape the panel draws at rest, pixel for pixel: square along
-    // the screen's top edge, rounded only underneath.
-    const root = ui.div(c).absolute().wFull().hFull().row().itemsCenter().clip().control();
-    defer root.end();
-    ui.div(c).absolute().offset(0, 0).wFull().h(c.size.h - shape_r).bg(dark).end();
-    ui.div(c).absolute().offset(0, c.size.h - 2 * shape_r).wFull().h(2 * shape_r).roundedFull().bg(dark).end();
-    self.hover_capsule = root.hovered();
-    const pad = ui.div(c).column().px(14).pt(8).sizeFull();
-    defer pad.end();
-    header(self, c, false);
+    // The same shape the panel draws at rest, pixel for pixel.
+    self.hover_capsule = island(self, c, closed, c.size.h, false);
     self.syncPanel();
+}
+
+/// The island itself, in a canvas whose middle the notch is: a bar square
+/// along the screen's top edge, a pill under it that rounds only the bottom,
+/// a wing where the edge meets each side, and the content over all of it.
+/// Returns whether the pointer is on it.
+fn island(self: *app_state.State, c: *ui.Context, iw: f32, ih: f32, open: bool) bool {
+    const ix = (c.size.w - iw) / 2;
+    // The wings are outside the island's box and the box clips what it
+    // holds: they are drawn beside it, not in it, and each is hovered on
+    // its own.
+    const left = wing(c, ix, -1);
+    const right = wing(c, ix + iw, 1);
+    const box = ui.div(c).absolute().offset(ix, 0).w(iw).h(ih).clip().control();
+    defer box.end();
+    // A bar, its top corners square at the screen's edge, and a pill whose
+    // top half hides in the bar: rounded only underneath.
+    ui.div(c).absolute().offset(0, 0).wFull().h(ih - shape_r).bg(dark).end();
+    ui.div(c).absolute().offset(0, ih - 2 * shape_r).wFull().h(2 * shape_r).roundedFull().bg(dark).end();
+    const body = ui.div(c).column().px(14).pt(8).pb(10).gap(8).sizeFull();
+    defer body.end();
+    header(self, c, open);
+    if (open) {
+        if (self.screen == .run) run(self, c) else list(self, c);
+    }
+    return box.hovered() or left or right;
+}
+
+/// One wing, where the screen's top edge meets the island's side at `x`:
+/// `side` −1 spreads left of the side, 1 right. The black runs along the
+/// edge out past the side by `shape_r` and the foot is cut back on a concave
+/// arc — a rounded box rounds its corners inward, so the arc the other way is
+/// black taken away, a hole. The island and the wing read as one drop drawn
+/// out of the screen. Returns whether the pointer is on it.
+fn wing(c: *ui.Context, x: f32, side: comptime_int) bool {
+    const r = shape_r;
+    const w = ui.div(c).absolute().offset(if (side < 0) x - r else x, 0).w(r).h(r).bg(dark);
+    const on = w.hovered();
+    w.end();
+    const pocket = ui.div(c).absolute().offset(if (side < 0) x - 2 * r else x, 0).w(2 * r).h(2 * r);
+    _ = ui.hole(c, if (side < 0) "wing left" else "wing right", r);
+    pocket.end();
+    return on;
 }
 
 /// The line across the notch: what wants attention, and what is going on.
