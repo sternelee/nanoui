@@ -1,0 +1,145 @@
+# tsx — where it stands, and what is next
+
+The compiler's own reference is [README.md](README.md): what a TSX file may
+say, and what it becomes in Zig. This file is the work list: what is done,
+what is not, and what the next change should be.
+
+## Done
+
+The compiler runs ahead of time: `nui-tsx` writes Zig, `zig build tsx`
+regenerates `examples/tsx/generated.zig` from `examples/tsx/App.tsx`, and an
+idle app runs no JavaScript, no engine and no GC.
+
+- [x] **The compiler itself** — lexer, tree, parser, diagnostics with lines,
+      `zig build tsx` and `zig build test-tsx` in the root build.
+- [x] **Elements** — `View`, `Row`, `Column`, `Text`, `Button`, `Spacer`,
+      `Divider`, `Badge`, `Progress`, `Kbd`, `Icon`; a call on its own too.
+- [x] **Classes** — the documented Tailwind subset as `Div` calls and
+      `TextStyle`, with a class outside it refused by name.
+- [x] **State** — `signal(…)` as `State` fields; strings, lists and records
+      owned by the state, with setters, `retire`/`sweep` and `deinit`.
+- [x] **Records** — `interface` as a struct, record literals, `{ ...t, done }`.
+- [x] **Lists** — `signal<Task[]>([])`, `[{ … }]`, `[...xs, x]`,
+      `.map`, `.filter` (chained), `key={t.id}`.
+- [x] **Components** — props as a `<Name>_Props` struct, built per frame.
+- [x] **Controls** — `TextField` (a `ui.TextBuffer`), `Checkbox`, `Toggle`,
+      `Slider`, `Segmented`.
+- [x] **Callbacks** — a `Callback` per component, captures as a context
+      struct in the frame's memory, `useState` for a component's own state.
+- [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,
+      called by the component, taken as the arrow's parameter.
+- [x] **Callbacks across components** — handed straight on
+      (`<Row onPick={onPick} />`), called inside an arrow, and a component's
+      props read from a callback's body by value.
+- [x] **Children** — `children: ReactNode` renders the call site's children.
+- [x] **Statements** — `const`/`let` with a type, assignment on a local,
+      `if`/`else`, `for (const x[, i] of list)`, `while`, `switch`,
+      `function add() { … }` as a shared handler, `return`.
+- [x] **Expressions** — members, index, comparisons, arithmetic, ternaries,
+      template literals, `??` as `orelse`, `===` on strings as `std.mem.eql`.
+- [x] **String methods** — `trim`, `trimStart`, `trimEnd`, `toUpperCase`,
+      `toLowerCase`, `startsWith`, `endsWith`, `includes`, `indexOf`,
+      `slice`, `concat`, `length`.
+- [x] **Optional fields** — `id?: number` as `?number`, omitted in a literal,
+      read with `??`.
+- [x] **Unions** — `type Status = "open" | "done"` as an enum: literals,
+      comparisons, `switch` cases, `@tagName` in text, `Segmented` binding.
+- [x] **Wider numbers** — `i64`, `f64` and the rest by name, in a signal or
+      a field.
+- [x] **Theme colours** — `bg-surface`, `text-muted-foreground`,
+      `border-border` read `c.theme`, so they follow light and dark.
+- [x] **Scrolling** — `overflow-hidden` as `.clip()`, `overflow-y-auto` and
+      friends as `.scrollY()`.
+- [x] **Motion** — `motion` in scope, and `<View motion={motion.fadeIn(c)}>`.
+- [x] **Native code** — `import { greet } from "./greet.zig"` and
+      `import * as g from "…"` call Zig functions from the view.
+- [x] **Tests** — the compiler's own (`tools/tsx/tests.zig`,
+      `tests_lang.zig`), and the example's: generated Zig against the same
+      screen written by hand, in a `Tester`, with presses and typing, and
+      the allocator reporting a leak.
+
+## Next
+
+In the order that keeps the biggest screens unblocked.
+
+### 1. Images
+
+There is no `Image` yet, and a view without pictures is a view without
+much. `ui.image` (`src/ui/widgets.zig`) takes decoded bytes; `ui.svg` and
+`ui.texture` are the other two. The loader is the question: a file at
+build time (`@embedFile`, the natural fit for an ahead-of-time compiler) or
+one read at run time by the app.
+
+### 2. Pickers
+
+`ui.segmented` is in; `kit.select`, `kit.radioGroup` and `kit.numberInput`
+(`src/kit/form.zig`) are not. A `Select` needs the same treatment
+`Segmented` got: one signal, a list of options, and the choice written back
+through its setter.
+
+### 3. Lists of lists, and a union of other types
+
+`Task[][]` is refused by name ("nest it in an interface instead"), and a
+union is strings only. Both are holes in the type system rather than in the
+rendering; `types.zig` and `emit_mem.zig` are where they land.
+
+### 4. A virtualised list
+
+Every row is a box every frame: a thousand rows cost a thousand boxes.
+`ui.list` (GPUI's `uniform_list`) is in the framework and not in the
+compiler — `{items.map(…)}` could become a `ui.list` when the list is long.
+
+### 5. Smaller things
+
+- `class={cond ? "a" : "b"}`: a class is a string literal today.
+- A prop with a default value (`function Row({ dense = false })`).
+- `useState` holds 48 bytes and a plain type: a record in `useState` needs a
+  bigger slot or a different home.
+- `split`, `replace` and `padStart` on strings.
+- An error's line for a name the emitter synthesises is 0: `newExpr` writes
+  no line, and a message from there says "line 0".
+
+## What a change must leave behind
+
+`AGENTS.md` is the rule here, and these are the ones this compiler trips:
+
+- **600 lines per file**, every file, checked by `zig build lines`. `emit.zig`
+  has been split as it grew (`emit_expr.zig` for values and their types,
+  `emit_stmt.zig` for statements, `emit_controls.zig` for the widgets that
+  edit a signal, `emit_props.zig` for components and callbacks); a change
+  that pushes a file over splits it by responsibility instead of growing it.
+- **`zig fmt`**, and the generated file must be fmt-clean: the generator's
+  own output is inspected by `zig build tsx`'s last step.
+- **The generated file is checked in**, and a test fails when it no longer
+  matches `App.tsx`.
+- **Every platform still builds**: Linux
+  (`-Dtarget=aarch64-linux-gnu`), Windows
+  (`-Dtarget=x86_64-windows-gnu`), iOS
+  (`$(sh tools/ios/zig-lib.sh) -Dtarget=aarch64-ios-simulator`) and Android
+  (`-Dtarget=aarch64-linux-android`).
+- **A widget's behaviour is tested**, and a new class, type or statement gets
+  a test in `tools/tsx/tests.zig` or `tests_lang.zig` naming what it writes.
+- **The example keeps working headlessly**: `zig-out/bin/tsx
+  --nanoui-snapshot=… --nanoui-script="click:…;type:…"`, never a window on
+  the developer's screen.
+
+## The commands
+
+```sh
+zig build tsx        # App.tsx → generated.zig, then zig fmt
+zig build test-tsx   # the compiler, and its output against handwritten Zig
+zig build lines      # the 600-line rule
+zig build            # every example, including zig-out/bin/tsx
+```
+
+## Known, and not ours
+
+`zig build test` fails one test on this machine:
+`ui.shaper.test.a run with a non-ASCII character is shaped by CoreText, not
+the fast path` (`src/ui/shaper.zig:231`, 6 runs against 16 glyphs). It
+fails on a clean tree too, with this work stashed — a difference between
+the system's CoreText and what the test expects, not the TSX compiler.
+
+Docker is not running here, so the Linux container's tests
+(`zig build test-bin -Dtarget=aarch64-linux-gnu`) have not been run for this
+work; CI's Linux job covers it.

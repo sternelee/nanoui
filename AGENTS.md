@@ -172,6 +172,8 @@ apps/nanocua/         computer use for agents: MCP over a socket, the accessibil
 site/                 the website (its own repo): Next.js on Cloudflare Workers, a gallery
 tools/lines.zig       the 600-line check
 tools/version.sh      set or check the version (build.zig.zon) for a release
+tools/tsx/            a screen written in TSX, compiled to Zig before the build (no
+                      JavaScript at run time): examples/tsx, `zig build tsx`
 .agents/skills/nanoui-app/  how to build, test and ship a full app on nanoui (from Harness)
 .github/workflows/    CI (tests on macOS and Linux) and releases from v* tags
 ```
@@ -188,6 +190,8 @@ zig build run-hello       # webview + typed IPC
 zig build run-counter     # native UI
 zig build run-gallery     # native UI widgets
 zig build gen             # write examples/hello/frontend/nanoui.{js,d.ts}
+zig build tsx             # compile examples/tsx/App.tsx to generated.zig (checked in)
+zig build test-tsx        # the TSX compiler, and its output against handwritten Zig
 zig build $(sh tools/ios/zig-lib.sh) run-gallery -Dtarget=aarch64-ios-simulator   # the gallery in a simulator booted headless (xcrun simctl boot)
 sh tools/android/emulator.sh   # an Android emulator without a window (stop: sh tools/android/emulator.sh stop)
 zig build run-gallery -Dtarget=aarch64-linux-android   # the gallery on it (or a phone), its log here
@@ -219,7 +223,9 @@ zig-out/bin/hello --nanoui-eval='nanoui.call("Greeter.greet","Ada").then(v=>{nan
   `ui.key` for list items.
 - Every widget behavior gets a test in `src/ui/tests.zig`; every new IPC
   type mapping gets one in `src/tsgen.zig`.
-- Keep `examples/hello/frontend/nanoui.d.ts` current (`zig build gen`).
+- Keep `examples/hello/frontend/nanoui.d.ts` current (`zig build gen`), and
+  `examples/tsx/generated.zig` current (`zig build tsx`): a test fails when it
+  drifts from `App.tsx`.
 - Performance work is hill-climbed: run `hillclimb` before and after, keep
   changes that climb, label runs. Never trade correctness for speed: fast
   paths come with tests proving they match the slow path (`shaper.zig`).

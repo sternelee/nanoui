@@ -1,0 +1,262 @@
+# tsx
+
+`nui-tsx` compiles a screen written in TSX to Zig before the app builds.
+No JavaScript runs in the app: the output is an ordinary nanoui view, a
+function of its state, drawn natively on every platform nanoui targets.
+
+```sh
+zig build tsx                 # examples/tsx/App.tsx → examples/tsx/generated.zig (then zig fmt)
+zig build run-tsx             # the example's window
+zig build test-tsx            # the compiler's tests, and its output against handwritten Zig
+zig-out/bin/nui-tsx App.tsx src/generated.zig
+```
+
+Where the work stands, and what is next: [TODO.md](TODO.md).
+
+`examples/tsx/generated.zig` is checked in. A test fails when it no longer
+matches what `App.tsx` compiles to (`examples/tsx/tests.zig`), so a change to
+the TSX without `zig build tsx` is caught, as is a change to the compiler.
+
+## Why ahead of time
+
+nsh and nsgo run TSX in a JavaScript engine inside the app, because their
+views are the platform's own controls, which a reconciler keeps in step.
+nanoui's native UI is immediate mode — a function of the state, run on every
+event (`src/ui/context.zig`) — so the element tree maps straight onto
+`Context.open`/`leaf` calls. There is nothing to reconcile, nothing to keep
+in sync, no engine, no GC, and an idle app still uses no CPU.
+
+## What a file holds
+
+```tsx
+import { signal, View, Row, Column, Text, Button, Spacer, Badge } from "nanoui";
+
+interface Task {
+  id: number;
+  title: string;
+  done: boolean;
+}
+
+function Toolbar() {
+  return (
+    <Row class="w-full items-center gap-2 px-4 py-3 bg-white border border-gray-200">
+      <Text class="text-lg font-semibold">Tasks</Text>
+      <Spacer />
+      <Badge color="blue-600">{tasks().filter((t) => !t.done).length} left</Badge>
+    </Row>
+  );
+}
+
+function App() {
+  const tasks = signal<Task[]>([]);
+  const next_id = signal(1);
+  return (
+    <Column class="w-full h-full items-stretch gap-3 p-4 bg-gray-50">
+      <Toolbar />
+      {tasks().length === 0
+        ? <Text class="text-sm text-gray-500">No tasks yet</Text>
+        : <Column class="w-full gap-2">
+            {tasks().map((t) => (
+              <Row key={t.id} class="w-full items-center gap-3 px-3 py-2 bg-white rounded-lg">
+                <Text class="text-sm text-gray-900">{t.title}</Text>
+                <Button variant="ghost" onPress={() => tasks.update((list) => list.filter((x) => x.id !== t.id))}>Remove</Button>
+              </Row>
+            ))}
+          </Column>}
+      <Button variant="primary" onPress={() => {
+        tasks.set([...tasks(), { id: next_id(), title: `Task ${next_id()}`, done: false }]);
+        next_id.update((n) => n + 1);
+      }}>Add</Button>
+    </Column>
+  );
+}
+```
+
+- **Components** take props through a destructured, typed parameter, and
+  `App` is the root (it takes none). Each becomes a Zig function taking
+  `*State`, `*ui.Context` and a `<Name>_Props` struct, built at every call
+  site as the caller sees the values now — which is what a prop is in
+  immediate mode: a value of this frame, not a reference to keep.
+
+  ```tsx
+  function TaskRow({ task, onToggle }: { task: Task; onToggle: () => void }) {
+    return <Button onPress={onToggle}>{task.done ? "Undo" : "Done"}</Button>;
+  }
+  // <TaskRow task={t} onToggle={() => tasks.update((l) => l.filter((x) => x.id !== t.id))} />
+  ```
+
+  A callback prop (`() => void`) is a `Callback { ctx, f }`; one with a value
+  (`(task: Task) => void`) is a `CallbackTask`, and the component calls it
+  with that value: `onPick(task)` becomes `p.onPick.call(s, c, p.task)`. The
+  arrow takes the value as its one parameter: `onPick={(chosen) =>
+  selected.set(chosen.title)}`. A component hands a callback it was given
+  straight on — `<Row onPick={onPick} />` passes the same `Callback`, with
+  its context — and an arrow may call it, or read the component's other
+  props: those are copied into the callback's context like a local of the
+  call site (`cap.f1`). An arrow that
+  reads locals of its call site (`t`, in the list's `map`) captures them:
+  the call site builds a small context struct in the frame's memory and the
+  function reads it as `cap.f0`. Captures are values (numbers, strings,
+  records, lists), copied as the frame sees them. A prop's type must match
+  the value's: `<Row task="x" />` is refused by name. A `function add() {…}`
+  declared in a component is a handler its buttons share: `onPress={add}`.
+- **Signals** are the app's state, fields of `State`, visible to every
+  component. A scalar's type comes from its first value: `signal(0)` is an
+  `i32`, `signal(1.5)` an `f32`, `signal("")` a string, `signal(false)` a
+  boolean. Name a wider or precise type when you need it:
+  `signal<i64>(0)`, `signal<f64>(1.5)`; an interface's field may be `i8` …
+  `i64`, `u8` … `u64`, `f32` or `f64` the same way. A list or a record
+  names its type: `signal<Task[]>([])`,
+  `signal<Task>({ id: 1, title: "x", done: false })`. Read `count()`, write
+  `count.set(x)` or `count.update((n) => n + 1)`; a list's `update` takes the
+  list, `list.map(…)` and `list.filter(…)` build the new one.
+- **Unions** are `type Status = "open" | "done"`: a fixed set of values, a
+  Zig enum. A signal holds one (`signal<Status>("open")`), a field takes one,
+  and a string is that value where the union is expected (`t.status = "done"`
+  is `.done`); outside its set it is refused by name. A union reads its value
+  as text (`{t.status}`), compares against one (`t.status === "done"` is
+  `== .done`), switches on one (`case "open":` is `.open`), and binds to a
+  `<Segmented>`.
+- **Records** are `interface Name { field: type; … }` (or `type Name = { … }`),
+  compiled to `pub const Name = struct { … }`. Field types are `number`
+  (`i32`), `string`, `boolean`, another interface, or `T[]`. A field may be
+  optional (`id?: number`): its type is `?number`, a record literal may
+  omit it, and `x ?? y` reads it as `x orelse y`. Every non-optional field
+  has a value: a record literal gives each one, and `{ ...t, done: true }`
+  copies `t` and sets the fields after it.
+- **Elements**: `View`, `Row`, `Column` (a `ui.div` chain), `Text`, `Button`,
+  `Spacer`, `Divider`, `Badge`, `Progress`, `Kbd`, `Icon`. A capitalised name
+  that is not one of these is a component. `key={t.id}` names an element in a
+  list (`ui.keyInt` for a number, `ui.key` for a string).
+- **Controls** edit the signal they are bound to, as nanoui's widgets take
+  the state's own pointer: `value={name()}` on a `TextField`, `checked={on()}`
+  on a `Checkbox` or `Toggle`, `value={volume()}` on a `Slider`. The binding is
+  always a signal read (`<TextField value={name()} />`), and the signal must
+  hold what the widget edits: a string, a boolean, a float (`signal(0.0)`;
+  a literal with a decimal point is an `f32`). A string bound to a `TextField`
+  is the field's own `ui.TextBuffer`: `name()` reads its text, `name.set(x)`
+  replaces it, and the field keeps the caret and selection across frames.
+  Props: `TextField` takes `placeholder`, `width`, `size`, `password`, `bare`,
+  `mono`, `multiline`, `selectAllOnFocus`, `suggestion`; `Checkbox`/`Toggle`
+  take their title as text or `title="…"`, with `onChange={(on) => …}`;
+  `Slider` takes `min`, `max`, `width`, `label`, `onChange={(v) => …}`.
+  `TextField` also takes `onChange={(text) => …}` and `onSubmit={() => …}`
+  (Return). `Segmented` is one choice out of a list, bound to the signal
+  that holds it, a string or a number: `<Segmented value={tab()}
+  options={["Day", "Week"]} />`; a string signal is matched against the
+  options, and a number's is the index.
+- **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
+  `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
+  Text parts and expressions in one `Text` are formatted into one string.
+- **Statements** in a component or a handler: `const`/`let` (with an optional
+  type: `const t: Task = { … }`), `if`/`else`, `for (const x of list)` or
+  `for (const x, i of list)`, `while (cond) { … }`,
+  `switch (x) { case …: …; default: … }`, signal writes, `x = …` on a
+  local, and `return` of an element. A local that is written takes its type
+  from its first value (`let i = 0` is an `i32`); a length is a `number` too
+  (`tasks().length` is an `i32`), and a list is read with `tasks()[i]`.
+- **Handlers**: `onPress={() => …}` or `={() => { … }}`. `onPress` on a box
+  gives `if (d.clicked())`, on a `Button` `if (it.clicked)`.
+- **Expressions**: literals, signals, locals, members (`t.title`,
+  `list.length`), indexing (`list[i]`), comparisons, arithmetic, `!`,
+  ternaries, template literals. `===`/`!==` on strings compare with
+  `std.mem.eql`; `&&`/`||` are Zig's `and`/`or` for booleans, and `??` is `or`.
+  A string's methods are `trim`, `trimStart`, `trimEnd`, `toUpperCase`,
+  `toLowerCase`, `startsWith`, `endsWith`, `includes`, `indexOf`, `slice` and
+  `concat`, and its `length`; the case changes and `concat` build their result
+  in the frame's memory. `motion`, `ui` and `std` are in scope as they are
+  (`motion.fadeIn(c)`, `std.mem.eql(…)`).
+
+### Local state
+
+`useState(false)` (or `useState<i64>(0)`) keeps a value in the view's
+context, keyed by the component and its place in the tree, instead of in
+`State`: read it with `open()`, write with `open.set(x)` or
+`open.update((v) => …)`.
+
+### Motion
+
+`motion` is available in every view (`motion.fadeIn(c)`, `motion.hoverT(c, …)`),
+and a box takes it as a prop: `<View motion={motion.fadeIn(c)}>…</View>`.
+
+### Native code
+
+`import { greet } from "./greet.zig"` or `import * as g from "./greet.zig"`
+brings Zig functions into the view; calls compile to ordinary Zig calls
+(`greet("hi")`, `g.greet("hi")`). `import { x } from "nanoui"` reads the
+framework's exports.
+
+### Memory
+
+Zig has no garbage collector, so the state owns what it holds. `State` is
+made with `State.init(gpa)` and freed with `deinit()`. (A `TextField`'s buffer
+is the exception: `ui.TextBuffer` allocates for itself, and `deinit` frees
+it.) A signal that holds a string, a list or a record with such a field gets
+a setter (`s.setTasks(v)`)
+that copies the new value into the state's allocator (deeply: a list of
+records copies each record's strings) and retires the value it replaced.
+Retired values are freed at the start of the next frame (`State.sweep`, which
+`view` calls), because the frame that set them still reads the old list: a
+row's Remove button sets the list while the `for` over it runs. Values built
+for a frame (`[...tasks(), item]`, `list.filter(…)`, formatted strings) live
+in the frame's memory (`c.alloc()`), which nanoui frees after the frame.
+
+### Classes
+
+A small, documented subset of Tailwind, mapping to `Div` methods and
+`TextStyle` fields: direction (`row`, `col`), alignment (`items-*`,
+`justify-*`, `center`), spacing (`gap-*`, `p*`), size (`w-*`, `h-*`,
+`w-full`, `h-full`, `grow`, `min-w-*`, `max-w-*`, `max-h-*`), `rounded*`,
+`border*` (all sides — nanoui has no per-side borders), `bg-<colour>`,
+`shadow*`, `opacity-*`, `absolute`, `hover:bg-<colour>`, and text
+(`text-<size|colour>`, `font-<weight|mono>`, `mono`, `wrap`, `truncate`,
+`tabular`). `class` is a string literal.
+
+A class outside the subset is an error naming it; so is `mt-4` (nanoui has no
+margins) and `bg-white` on a `Text` (a text has no box). Tailwind's spacing
+scale is kept: `gap-2` is 8 points.
+
+Unlike CSS, a column does not stretch its children: say `items-stretch`.
+
+Theme colours (`bg-surface`, `text-foreground`, `text-muted-foreground`,
+`border-border`, `bg-primary`, …) read `c.theme`, so they follow light/dark.
+
+Scrolling: `overflow-hidden` clips a box, and `overflow-y-auto`,
+`overflow-y-scroll`, `overflow-auto`, `overflow-scroll` or `scroll` make
+it scroll vertically (nanoui scrolls in one direction). A
+root that fills the window says `w-full h-full`.
+
+## What is not in it yet
+
+- **More controls**: pickers (`Select`, a radio group), a text area beyond
+  `multiline`, and images.
+- **Beyond lists of records**: lists of lists (`Task[][]`) and a union of
+  other types than strings.
+- **Tailwind beyond the table**, and dynamic classes (`class={cond ? "a" : "b"}`).
+
+## Files
+
+| File | What it does |
+|---|---|
+| `token.zig` | the lexer, including JSX's text mode |
+| `ast.zig` | the tree, and the types a view names |
+| `parse.zig` | interfaces, components and statements |
+| `parse_expr.zig` | expressions, by precedence climbing |
+| `parse_jsx.zig` | elements, props and children |
+| `types.zig` | TS types as Zig writes them, and which own memory |
+| `style.zig` | classes to `Div` calls and `TextStyle` |
+| `emit.zig` | the file, components and the helpers they share |
+| `emit_stmt.zig` | statements, a signal written, a local in `useState` |
+| `emit_expr.zig` | a value as Zig writes it, its type, and string methods |
+| `emit_controls.zig` | the widgets that edit a signal: field, check, slider, segmented |
+| `emit_signals.zig` | which `const`s are signals, what each holds, which a `TextField` edits |
+| `emit_props.zig` | components' `Props` structs, their calls, and what a callback captures |
+| `emit_state.zig` | `State`: its fields, `init`, `deinit`, `sweep` and setters |
+| `emit_mem.zig` | a copy and a free per type a signal holds |
+| `emit_list.zig` | list and record literals, `.map` and `.filter` |
+| `emit_jsx.zig` | elements as widgets |
+| `emit_text.zig` | a widget's text, template literals |
+| `main.zig` | the command; `compile` is the whole compiler |
+| `tests.zig` | the compiler's own tests; `tests_lang.zig`, the language's later features |
+| `TODO.md` | what is done, what is next, and what a change must leave behind |
+| `harness.zig` | what those tests share: an arena, its context, a substring check |

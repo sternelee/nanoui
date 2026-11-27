@@ -1,0 +1,100 @@
+import { signal, View, Row, Column, Text, Button, Spacer, Badge, TextField, Checkbox, Segmented } from "nanoui";
+
+// A screen in TSX, compiled to Zig ahead of time: no JavaScript runs in the app.
+// A record is an interface; a signal that holds a list owns its memory; a
+// TextField edits the string signal it is bound to; a component takes props.
+
+// A union is one of a fixed set of values: a Zig enum.
+type Filter = "all" | "open";
+
+interface Task {
+  id: number;
+  title: string;
+  done: boolean;
+}
+
+function Toolbar({ title, left }: { title: string; left: number }) {
+  return (
+    <Row class="w-full items-center gap-2 px-4 py-3 bg-white border border-gray-200">
+      <Text class="text-lg font-semibold text-gray-900">{title}</Text>
+      <Spacer />
+      <Badge color="blue-600">{left} left</Badge>
+    </Row>
+  );
+}
+
+function TaskRow({ task, onToggle, onRemove, onSelect }: { task: Task; onToggle: () => void; onRemove: () => void; onSelect: (t: Task) => void }) {
+  return (
+    <Row class="w-full items-center gap-3 px-3 py-2 bg-white rounded-lg">
+      <Button variant="ghost" onPress={onToggle}>{task.done ? "Undo" : "Done"}</Button>
+      <Button variant="ghost" onPress={() => onSelect(task)}>{task.title}</Button>
+      <Spacer />
+      <Text class="text-xs text-gray-400">{task.done ? "done" : "open"}</Text>
+      <Button variant="ghost" onPress={onRemove}>Remove</Button>
+    </Row>
+  );
+}
+
+function TaskList({ shown, onToggle, onRemove, onSelect }: { shown: Task[]; onToggle: (t: Task) => void; onRemove: (t: Task) => void; onSelect: (t: Task) => void }) {
+  return (
+    <Column class="w-full gap-2">
+      {shown.map((t) => (
+        <TaskRow
+          key={t.id}
+          task={t}
+          onToggle={() => onToggle(t)}
+          onRemove={() => onRemove(t)}
+          onSelect={onSelect}
+        />
+      ))}
+    </Column>
+  );
+}
+
+function App() {
+  const tasks = signal<Task[]>([]);
+  const next_id = signal(1);
+  const draft = signal("");
+  const show_done = signal(true);
+  const filter = signal<Filter>("all");
+  const selected = signal("");
+
+  // A count by hand: a while loop over the list.
+  let open_count = 0;
+  let i = 0;
+  while (i < tasks().length) {
+    if (!tasks()[i].done) open_count = open_count + 1;
+    i = i + 1;
+  }
+
+  function add() {
+    if (draft().length === 0) return;
+    tasks.set([...tasks(), { id: next_id(), title: draft(), done: false }]);
+    next_id.update((n) => n + 1);
+    draft.set("");
+  }
+
+  return (
+    <Column class="w-full h-full items-stretch gap-3 p-4 bg-gray-50">
+      <Toolbar title="Tasks" left={open_count} />
+      <Row class="items-center gap-2">
+        <TextField value={draft()} placeholder="New task" width={220} onSubmit={add} />
+        <Button variant="primary" onPress={add}>Add</Button>
+        <Spacer />
+        <Segmented value={filter()} options={["all", "open"]} />
+        <Checkbox checked={show_done()}>Show done</Checkbox>
+      </Row>
+      {tasks().length === 0
+        ? <Text class="text-sm text-gray-500">No tasks yet</Text>
+        : <TaskList
+            shown={tasks().filter((t) => filter() === "all" || !t.done).filter((t) => show_done() || !t.done)}
+            onToggle={(t) => tasks.update((list) => list.map((x) => x.id === t.id ? { ...x, done: !x.done } : x))}
+            onRemove={(t) => tasks.update((list) => list.filter((x) => x.id !== t.id))}
+            onSelect={(chosen) => selected.set(chosen.title)}
+          />}
+      <Divider />
+      <Text class="font-mono text-xs text-gray-400">{tasks().length} tasks</Text>
+      <Text class="text-xs text-gray-500">{selected() === "" ? "none selected" : selected()}</Text>
+    </Column>
+  );
+}

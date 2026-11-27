@@ -6,7 +6,7 @@ pub const ios = @import("tools/ios/bundle.zig");
 pub const android = @import("tools/android/apk.zig");
 pub const web = @import("tools/web/build.zig");
 
-const examples = [_][]const u8{ "hello", "counter", "gallery", "ruler", "duo", "board", "basics", "map", "turn", "access", "todo", "sgbus", "browser", "drop", "scenes", "page-auth", "page-drop" };
+const examples = [_][]const u8{ "hello", "counter", "gallery", "ruler", "duo", "board", "basics", "map", "turn", "access", "todo", "sgbus", "browser", "drop", "scenes", "page-auth", "page-drop", "tsx" };
 const frameworks = [_][]const u8{ "AppKit", "WebKit", "Metal", "QuartzCore", "CoreText", "CoreGraphics", "CoreFoundation", "Foundation", "ImageIO", "UniformTypeIdentifiers", "CoreVideo" };
 const ios_frameworks = [_][]const u8{ "UIKit", "CoreLocation", "MapKit", "Metal", "QuartzCore", "CoreText", "CoreGraphics", "CoreFoundation", "Foundation", "ImageIO", "UniformTypeIdentifiers", "CoreVideo" };
 
@@ -183,6 +183,28 @@ pub fn build(b: *std.Build) void {
         }
     }
 
+    // TSX: a view written in TSX is compiled to Zig before the app builds.
+    // `zig build tsx` rewrites examples/tsx/generated.zig from App.tsx.
+    const tsx_lib = b.createModule(.{
+        .root_source_file = b.path("tools/tsx/main.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const tsx = b.addExecutable(.{
+        .name = "nui-tsx",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/tsx/main.zig"),
+            .target = b.graph.host,
+        }),
+    });
+    const tsx_gen = b.addRunArtifact(tsx);
+    tsx_gen.addArgs(&.{ "examples/tsx/App.tsx", "examples/tsx/generated.zig" });
+    tsx_gen.setCwd(b.path("."));
+    // The compiler writes readable Zig; `zig fmt` has the last word on layout.
+    const tsx_fmt = b.addSystemCommand(&.{ b.graph.zig_exe, "fmt", "examples/tsx/generated.zig" });
+    tsx_fmt.step.dependOn(&tsx_gen.step);
+    b.step("tsx", "Compile examples/tsx/App.tsx to Zig").dependOn(&tsx_fmt.step);
+
     // The 30-second reel of ui.motion (tools/reel.sh adds the sound).
     const reel = b.addExecutable(.{
         .name = "nanoui-reel",
@@ -230,6 +252,24 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{.{ .name = "nanoui", .module = nanoui }},
     }) })).step);
+    // The TSX compiler's own tests, and its output against the same screen
+    // written by hand (examples/tsx/tests.zig).
+    const tsx_tests = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/tsx/tests.zig"),
+        .target = b.graph.host,
+    }) });
+    const tsx_step = b.step("test-tsx", "Test the TSX compiler and its output");
+    tsx_step.dependOn(&b.addRunArtifact(tsx_tests).step);
+    if (!target.result.abi.isAndroid()) {
+        const tsx_views = b.addTest(.{ .root_module = b.createModule(.{
+            .root_source_file = b.path("examples/tsx/tests.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{ .{ .name = "nanoui", .module = nanoui }, .{ .name = "tsx", .module = tsx_lib } },
+        }) });
+        tsx_step.dependOn(&b.addRunArtifact(tsx_views).step);
+    }
+    test_step.dependOn(tsx_step);
     // The SG bus example's planner, on its real stop lists (prints what it plans).
     const sg_tests = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("examples/sgbus/tests.zig"),

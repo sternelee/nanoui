@@ -1,0 +1,208 @@
+//! The widgets a view puts in a row: a progress bar, a badge, an icon, and
+//! the controls that edit the signal they are bound to.
+const std = @import("std");
+const ast = @import("ast.zig");
+const diag = @import("diag.zig");
+const emit = @import("emit.zig");
+const emit_jsx_mod = @import("emit_jsx.zig");
+
+pub fn progress(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    const v = j.prop("value") orelse return e.x.fail(j.line, "<Progress> needs value={{…}}", .{});
+    const width = if (j.prop("width")) |w|
+        try std.fmt.allocPrint(e.x.a, ".{{ .px = {s} }}", .{try emit.expr(e, w)})
+    else
+        ".fill";
+    try e.line("ui.progress(c, {s}, {s});", .{ try emit.expr(e, v), width });
+}
+
+pub fn icon(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    const name = j.prop("name") orelse return e.x.fail(j.line, "<Icon> needs name=\"star\"", .{});
+    const symbol = switch (name.kind) {
+        .string => |s| s,
+        else => return e.x.fail(name.line, "an icon's name is a string", .{}),
+    };
+    var fields: std.ArrayList([]const u8) = .empty;
+    if (j.prop("size")) |v| try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".size = {s}", .{try emit.expr(e, v)}));
+    try e.line("ui.icon(c, {s}, {s});", .{ try emit.quote(e.x.a, symbol), try emit_jsx_mod.structLiteral(e.x.a, fields.items) });
+}
+
+pub fn numberOf(e: *emit.Emit, v: *ast.Expr, what: []const u8) diag.Error!f32 {
+    return switch (v.kind) {
+        .number, .decimal => |n| @floatCast(n),
+        else => e.x.fail(v.line, "{s} is a number here", .{what}),
+    };
+}
+
+/// `value={name()}`: the signal a widget edits, which it takes a pointer
+/// to. `want` is the type the widget needs.
+fn boundSignal(e: *emit.Emit, j: *ast.Jsx, prop: []const u8, want: ?ast.Type) diag.Error!*emit.Signal {
+    const v = j.prop(prop) orelse return e.x.fail(j.line, "<{s}> needs {s}={{signal()}}: the signal it edits", .{ j.name, prop });
+    if (v.kind != .call or v.kind.call.callee.kind != .ident or v.kind.call.args.len != 0) {
+        return e.x.fail(v.line, "<{s}>'s {s} is the signal it edits: {s}={{name()}}", .{ j.name, prop, prop });
+    }
+    const name = v.kind.call.callee.kind.ident;
+    const s = e.signal(name) orelse return e.x.fail(v.line, "'{s}' is not a signal: <{s}>'s {s} is a signal it edits", .{ name, j.name, prop });
+    if (want) |w| if (!s.ty.eql(w)) return e.x.fail(v.line, "'{s}' holds a {s}: <{s}>'s {s} is a {s}", .{ name, typeName(s.ty), j.name, prop, typeName(w) });
+    return s;
+}
+
+pub fn typeName(ty: ast.Type) []const u8 {
+    return switch (ty) {
+        .number => "number",
+        .string => "string",
+        .boolean => "boolean",
+        .name => |n| n,
+        .array => "list",
+        .callback => "callback",
+        .callback_of => "callback",
+        .children => "children",
+    };
+}
+
+fn stringProp(e: *emit.Emit, v: *ast.Expr, what: []const u8) diag.Error![]const u8 {
+    return switch (v.kind) {
+        .string => |s| emit.quote(e.x.a, s),
+        else => e.x.fail(v.line, "{s} is a string literal", .{what}),
+    };
+}
+
+/// A prop that is `true` alone (`password`) or an expression (`password={x}`).
+fn boolField(e: *emit.Emit, j: *ast.Jsx, name: []const u8, zig_name: []const u8, fields: *std.ArrayList([]const u8)) diag.Error!void {
+    if (!j.has(name)) return;
+    const v = j.prop(name) orelse {
+        try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".{s} = true", .{zig_name}));
+        return;
+    };
+    try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".{s} = {s}", .{ zig_name, try emit.expr(e, v) }));
+}
+
+/// A prop whose value is a number: `.min = 0`.
+fn numField(e: *emit.Emit, j: *ast.Jsx, name: []const u8, zig_name: []const u8, fields: *std.ArrayList([]const u8)) diag.Error!void {
+    const v = j.prop(name) orelse return;
+    _ = try numberOf(e, v, name);
+    try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".{s} = {s}", .{ zig_name, try emit.expr(e, v) }));
+}
+
+/// The widget's call, then its handlers, in a block of its own.
+fn widget(e: *emit.Emit, j: *ast.Jsx, call: []const u8, change: Change, s: *emit.Signal) diag.Error!void {
+    const it = try e.tempName("it");
+    const kept = j.prop("onChange") != null or (change == .result and j.prop("onSubmit") != null);
+    try e.line("{{", .{});
+    e.indent += 1;
+    try e.pushScope();
+    if (kept) {
+        try e.line("const {s} = {s};", .{ it, call });
+    } else try e.line("_ = {s};", .{call});
+    if (j.prop("onChange")) |h| {
+        try e.line("if ({s}{s}) {{", .{ it, if (change == .result) ".changed" else "" });
+        e.indent += 1;
+        try emit.handlerWith(e, h, .{ .text = try emit.signalRead(e.x.a, s), .ty = s.ty });
+        e.indent -= 1;
+        try e.line("}}", .{});
+    }
+    if (change == .result) {
+        if (j.prop("onSubmit")) |h| {
+            try e.line("if ({s}.submitted) {{", .{it});
+            e.indent += 1;
+            try emit.handler(e, h);
+            e.indent -= 1;
+            try e.line("}}", .{});
+        }
+    }
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+}
+
+/// Whether a widget reports through a `Result` (`.changed`, `.submitted`)
+/// or returns whether it changed.
+const Change = enum { result, bool };
+
+/// `<TextField value={name()} placeholder="Name" password onSubmit={…} />`:
+/// the field edits the signal's buffer.
+pub fn textField(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    const s = try boundSignal(e, j, "value", .string);
+    if (!s.text_buffer) return e.x.fail(j.line, "'{s}' is not a TextField's buffer: it is bound with value={s}() where it is declared", .{ s.name, s.name });
+    var fields: std.ArrayList([]const u8) = .empty;
+    if (j.prop("placeholder")) |v| try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".placeholder = {s}", .{try stringProp(e, v, "placeholder")}));
+    if (j.prop("suggestion")) |v| try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".suggestion = {s}", .{try stringProp(e, v, "suggestion")}));
+    if (j.prop("width")) |v| {
+        _ = try numberOf(e, v, "width");
+        try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".width = .{{ .px = {s} }}", .{try emit.expr(e, v)}));
+    }
+    try numField(e, j, "size", "size", &fields);
+    try boolField(e, j, "password", "password", &fields);
+    try boolField(e, j, "bare", "bare", &fields);
+    try boolField(e, j, "mono", "mono", &fields);
+    try boolField(e, j, "multiline", "multiline", &fields);
+    try boolField(e, j, "selectAllOnFocus", "select_all_on_focus", &fields);
+    const call = try std.fmt.allocPrint(e.x.a, "ui.textField(c, &s.{s}, {s})", .{ s.name, try emit_jsx_mod.structLiteral(e.x.a, fields.items) });
+    try widget(e, j, call, .result, s);
+}
+
+/// `<Checkbox checked={on()}>Agree</Checkbox>`, or `<Toggle>`: the widget
+/// flips the signal itself, as it takes the field's pointer.
+pub fn check(e: *emit.Emit, j: *ast.Jsx, comptime name: []const u8) diag.Error!void {
+    const s = try boundSignal(e, j, "checked", .boolean);
+    const title = if (j.children.len > 0) try emit.title(e, j) else if (j.prop("title")) |t| try stringProp(e, t, "title") else return e.x.fail(j.line, "<{s}> needs its title: its text, or title=\"…\"", .{name});
+    if (j.has("onChange") and j.prop("onChange") == null) return e.x.fail(j.line, "<{s}>'s onChange is a function: onChange={{(on) => …}}", .{name});
+    const call = try std.fmt.allocPrint(e.x.a, "ui.{s}(c, {s}, &s.{s})", .{ name, title, s.name });
+    try widget(e, j, call, .bool, s);
+}
+
+/// `<Slider value={volume()} min={0} max={1} width={200} label="Volume" />`:
+/// the signal holds a float (`signal(0.0)`).
+pub fn slider(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    const s = try boundSignal(e, j, "value", .number);
+    if (!emit.eq(s.zig_type, "f32")) return e.x.fail(j.line, "'{s}' is a whole number: a slider's signal holds a float, signal(0.0)", .{s.name});
+    var fields: std.ArrayList([]const u8) = .empty;
+    try numField(e, j, "min", "min", &fields);
+    try numField(e, j, "max", "max", &fields);
+    if (j.prop("width")) |v| {
+        _ = try numberOf(e, v, "width");
+        try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".width = .{{ .px = {s} }}", .{try emit.expr(e, v)}));
+    }
+    if (j.prop("label")) |v| try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".label = {s}", .{try stringProp(e, v, "label")}));
+    const call = try std.fmt.allocPrint(e.x.a, "ui.slider(c, &s.{s}, {s})", .{ s.name, try emit_jsx_mod.structLiteral(e.x.a, fields.items) });
+    try widget(e, j, call, .bool, s);
+}
+
+/// `<Segmented value={tab()} options={["Day", "Week"]} />`: one choice out
+/// of a list, bound to the signal that holds it.
+pub fn segmented(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    const s = try boundSignal(e, j, "value", null);
+    const opts = j.prop("options") orelse return e.x.fail(j.line, "<Segmented> needs options={{[\"a\", \"b\"]}}", .{});
+    if (opts.kind != .array or opts.kind.array.len == 0) return e.x.fail(opts.line, "a Segmented's options are an array of strings", .{});
+    var list: std.ArrayList(u8) = .empty;
+    for (opts.kind.array, 0..) |item, i| {
+        const ex = switch (item) {
+            .expr => |ex| ex,
+            .spread => return e.x.fail(opts.line, "a Segmented's options are written out", .{}),
+        };
+        if (ex.kind != .string) return e.x.fail(ex.line, "a Segmented's options are strings", .{});
+        if (i > 0) try list.appendSlice(e.x.a, ", ");
+        try list.appendSlice(e.x.a, try emit.quote(e.x.a, ex.kind.string));
+    }
+    const union_values = if (s.ty == .name) e.types.unionValues(s.ty.name) else null;
+    const write = if (union_values != null)
+        try emit.signalWrite(e.x.a, s, try std.fmt.allocPrint(e.x.a, "tsxTag({s}, opts[chosen])", .{s.ty.name}))
+    else
+        try emit.signalWrite(e.x.a, s, "opts[chosen]");
+    const is_number = s.ty == .number;
+    try e.line("{{", .{});
+    e.indent += 1;
+    try e.line("const opts: []const []const u8 = &.{{ {s} }};", .{list.items});
+    if (is_number) {
+        try e.line("var chosen: usize = if (s.{s} < 0) 0 else @min(@as(usize, @intCast(s.{s})), opts.len - 1);", .{ s.name, s.name });
+    } else if (s.ty == .string or union_values != null) {
+        try e.line("var chosen: usize = 0;", .{});
+        const read = if (union_values != null)
+            try std.fmt.allocPrint(e.x.a, "@tagName({s})", .{try emit.signalRead(e.x.a, s)})
+        else
+            try emit.signalRead(e.x.a, s);
+        try e.line("for (opts, 0..) |o, at| {{ if (std.mem.eql(u8, o, {s})) {{ chosen = at; break; }} }}", .{read});
+    } else return e.x.fail(j.line, "a Segmented's value signal holds a string or a number, not a {s}", .{typeName(s.ty)});
+    try e.line("if (ui.segmented(c, opts, &chosen)) {s};", .{write});
+    e.indent -= 1;
+    try e.line("}}", .{});
+}
