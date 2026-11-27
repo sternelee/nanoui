@@ -32,6 +32,13 @@ idle app runs no JavaScript, no engine and no GC.
 - [x] **Components** — props as a `<Name>_Props` struct, built per frame.
 - [x] **Controls** — `TextField` (a `ui.TextBuffer`), `Checkbox`, `Toggle`,
       `Slider`, `Segmented`.
+- [x] **Pickers** — `Select`, `RadioGroup` and `NumberInput` (`kit.select`,
+      `kit.radioGroup`, `kit.numberInput`): one choice out of a list, bound to
+      a string, a union or a number signal, and a number with − and +, bound
+      to an `f64`. A `Select` shows its placeholder when nothing is chosen, a
+      `RadioGroup` writes back the index, and every picker's `onChange` is
+      given the signal's new value. A file with one names `kit` in its
+      preamble; a file without one is unchanged.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,
@@ -62,7 +69,7 @@ idle app runs no JavaScript, no engine and no GC.
 - [x] **Native code** — `import { greet } from "./greet.zig"` and
       `import * as g from "…"` call Zig functions from the view.
 - [x] **Tests** — the compiler's own (`tools/tsx/tests.zig`,
-      `tests_lang.zig`), and the example's: generated Zig against the same
+      `tests_lang.zig`, `tests_pickers.zig`), and the example's: generated Zig against the same
       screen written by hand, in a `Tester`, with presses and typing, and
       the allocator reporting a leak.
 
@@ -79,12 +86,14 @@ file). `part` — a picture that covers its box and is cut to fit — and a
 per-picture `tint`, a monochrome mark in one colour, are props of
 `ImageOptions` with no TSX spelling yet.
 
-### 2. Pickers
+### 2. The rest of the forms
 
-`ui.segmented` is in; `kit.select`, `kit.radioGroup` and `kit.numberInput`
-(`src/kit/form.zig`) are not. A `Select` needs the same treatment
-`Segmented` got: one signal, a list of options, and the choice written back
-through its setter.
+`kit.field` — a label over a control with a hint or an error under it — has no
+element. A picker binds to a signal of the app, not to a record's field, so a
+row's status is still set with `{ ...t, status: "done" }`: `value={t.status}`
+would need the editing record in the state. A text area is `multiline`
+only, and a combo box that searches its options has a widget (`kit.picker`)
+and no spelling in TSX.
 
 ### 3. Lists of lists, and a union of other types
 
@@ -115,7 +124,8 @@ compiler — `{items.map(…)}` could become a `ui.list` when the list is long.
 - **600 lines per file**, every file, checked by `zig build lines`. `emit.zig`
   has been split as it grew (`emit_expr.zig` for values and their types,
   `emit_stmt.zig` for statements, `emit_controls.zig` for the widgets that
-  edit a signal, `emit_props.zig` for components and callbacks, `emit_image.zig`
+  edit a signal, `emit_pickers.zig` for the pickers, `emit_props.zig` for
+  components and callbacks, `emit_image.zig`
   for pictures); a change that pushes a file over splits it by
   responsibility instead of growing it.
 - **`zig fmt`**, and the generated file must be fmt-clean: the generator's

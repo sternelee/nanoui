@@ -3,6 +3,7 @@ const std = @import("std");
 const nanoui = @import("nanoui");
 const ui = nanoui.ui;
 const motion = ui.motion;
+const kit = nanoui.kit;
 const signal = nanoui.signal;
 const View = nanoui.View;
 const Row = nanoui.Row;
@@ -13,7 +14,9 @@ const Spacer = nanoui.Spacer;
 const Badge = nanoui.Badge;
 const TextField = nanoui.TextField;
 const Checkbox = nanoui.Checkbox;
-const Segmented = nanoui.Segmented;
+const Select = nanoui.Select;
+const RadioGroup = nanoui.RadioGroup;
+const NumberInput = nanoui.NumberInput;
 const Image = nanoui.Image;
 const Svg = nanoui.Svg;
 
@@ -22,10 +25,18 @@ const tsx_asset_0 = @embedFile("./assets/nanoui.png");
 /// `./assets/mark.svg`, embedded at build time.
 const tsx_asset_1 = @embedFile("./assets/mark.svg");
 
-/// `Filter`, as the TSX declares it: one of all or open.
+/// `Filter`, as the TSX declares it: one of all, open or done.
 pub const Filter = enum {
     all,
     open,
+    done,
+};
+
+/// `Priority`, as the TSX declares it: one of low, normal or high.
+pub const Priority = enum {
+    low,
+    normal,
+    high,
 };
 
 /// `Task`, as the TSX declares it.
@@ -33,6 +44,8 @@ pub const Task = struct {
     id: i32,
     title: []const u8,
     done: bool,
+    priority: Priority,
+    estimate: f64,
 };
 
 /// What a setter replaced, freed by `sweep` at the next frame's start:
@@ -52,6 +65,8 @@ pub const State = struct {
     show_done: bool = true,
     filter: Filter = .all,
     selected: []const u8 = "",
+    priority: Priority = .normal,
+    estimate: f64 = 15,
     retired: std.ArrayList(Retired) = .empty,
 
     pub fn init(gpa: std.mem.Allocator) State {
@@ -114,6 +129,8 @@ fn dupeTask(a: std.mem.Allocator, v: Task) std.mem.Allocator.Error!Task {
         .id = v.id,
         .title = try dupeStr(a, v.title),
         .done = v.done,
+        .priority = v.priority,
+        .estimate = v.estimate,
     };
 }
 fn freeTask(a: std.mem.Allocator, v: *const Task) void {
@@ -239,6 +256,8 @@ fn TaskRow(s: *State, c: *ui.Context, p: TaskRow_Props) void {
             }
         }
         ui.spacer(c);
+        ui.text(c, tsxStr(c, p.task.priority), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
+        ui.text(c, tsxStr(c, tsxFmt(c, "{} min", .{p.task.estimate})), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
         ui.text(c, tsxStr(c, (if (p.task.done) "done" else "open")), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
         {
             const it5 = ui.button(c, "Remove", .{ .variant = .ghost });
@@ -282,14 +301,14 @@ fn App(s: *State, c: *ui.Context) void {
         }
     }
     {
-        const d12 = ui.div(c).column().wFull().hFull().itemsStretch().gap(12).p(16).bg(ui.Color.hex(0xf9fafb));
+        const d12 = ui.div(c).column().wFull().hFull().itemsStretch().gap(8).p(16).bg(ui.Color.hex(0xf9fafb));
         defer d12.end();
         Toolbar(s, c, .{ .title = "Tasks", .left = open_count });
         {
             const d13 = ui.div(c).row().itemsCenter().gap(8);
             defer d13.end();
             {
-                const it14 = ui.textField(c, &s.draft, .{ .placeholder = "New task", .width = .{ .px = 220 } });
+                const it14 = ui.textField(c, &s.draft, .{ .placeholder = "New task", .width = .{ .px = 150 } });
                 if (it14.submitted) {
                     add11(null, s, c);
                 }
@@ -302,15 +321,37 @@ fn App(s: *State, c: *ui.Context) void {
             }
             ui.spacer(c);
             {
-                const opts: []const []const u8 = &.{ "all", "open" };
+                const opts: []const []const u8 = &.{ "low", "normal", "high" };
                 var chosen: usize = 0;
                 for (opts, 0..) |o, at| {
-                    if (std.mem.eql(u8, o, @tagName(s.filter))) {
+                    if (std.mem.eql(u8, @tagName(s.priority), o)) {
                         chosen = at;
                         break;
                     }
                 }
-                if (ui.segmented(c, opts, &chosen)) s.filter = tsxTag(Filter, opts[chosen]);
+                if (kit.radioGroup(c, opts, &chosen, .{ .horizontal = true })) {
+                    s.priority = tsxTag(Priority, opts[chosen]);
+                }
+            }
+            _ = kit.numberInput(c, &s.estimate, .{ .min = 5, .max = 120, .step = 5, .width = 90 });
+        }
+        {
+            const d16 = ui.div(c).row().itemsCenter().gap(8);
+            defer d16.end();
+            {
+                const opts: []const []const u8 = &.{ "all", "open", "done" };
+                var chosen: ?usize = null;
+                for (opts, 0..) |o, at| {
+                    if (std.mem.eql(u8, @tagName(s.filter), o)) {
+                        chosen = at;
+                        break;
+                    }
+                }
+                if (kit.select(c, "tsx_select_0", opts, &chosen, .{ .width = 130 })) {
+                    if (chosen) |at| {
+                        s.filter = tsxTag(Filter, opts[at]);
+                    }
+                }
             }
             {
                 _ = ui.checkbox(c, "Show done", &s.show_done);
@@ -318,8 +359,8 @@ fn App(s: *State, c: *ui.Context) void {
         }
         if (@as(i32, @intCast(s.tasks.len)) == 0) {
             {
-                const d17 = ui.div(c).column().wFull().itemsCenter().gap(8).py(24);
-                defer d17.end();
+                const d18 = ui.div(c).column().wFull().itemsCenter().gap(8).py(24);
+                defer d18.end();
                 _ = ui.svg(c, .{ .key = "./assets/mark.svg", .bytes = tsx_asset_1, .size = 32, .color = ui.Color.hex(0xd1d5db) });
                 ui.text(c, tsxStr(c, "No tasks yet"), .{ .size = 14, .color = ui.Color.hex(0x6b7280) });
             }
@@ -329,14 +370,14 @@ fn App(s: *State, c: *ui.Context) void {
                 for ((blk2: {
                     var blk2_l: std.ArrayList(Task) = .empty;
                     for (s.tasks) |t| {
-                        if ((s.filter == .all) or !(t.done)) blk2_l.append(c.alloc(), t) catch {};
+                        if ((s.filter == .all) or (if (s.filter == .done) t.done else !(t.done))) blk2_l.append(c.alloc(), t) catch {};
                     }
                     break :blk2 blk2_l.items;
                 })) |t| {
                     if (s.show_done or !(t.done)) blk_l.append(c.alloc(), t) catch {};
                 }
                 break :blk blk_l.items;
-            }), .onToggle = .{ .f = cb18 }, .onRemove = .{ .f = cb19 }, .onSelect = .{ .f = cb20 } });
+            }), .onToggle = .{ .f = cb19 }, .onRemove = .{ .f = cb20 }, .onSelect = .{ .f = cb21 } });
         }
         ui.divider(c);
         ui.text(c, tsxStr(c, tsxFmt(c, "{} tasks", .{@as(i32, @intCast(s.tasks.len))})), .{ .size = 12, .color = ui.Color.hex(0x9ca3af), .mono = true });
@@ -389,7 +430,7 @@ fn add11(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
         s.setTasks((blk: {
             var blk_l: std.ArrayList(Task) = .empty;
             blk_l.appendSlice(c.alloc(), s.tasks) catch {};
-            blk_l.append(c.alloc(), Task{ .id = s.next_id, .title = s.draft.text(), .done = false }) catch {};
+            blk_l.append(c.alloc(), Task{ .id = s.next_id, .title = s.draft.text(), .done = false, .priority = s.priority, .estimate = s.estimate }) catch {};
             break :blk blk_l.items;
         }));
         s.next_id = (s.next_id + 1);
@@ -397,7 +438,7 @@ fn add11(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
     }
 }
 
-fn cb18(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb19(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
@@ -414,7 +455,7 @@ fn cb18(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     }));
 }
 
-fn cb19(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb20(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
@@ -427,7 +468,7 @@ fn cb19(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     }));
 }
 
-fn cb20(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb21(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;

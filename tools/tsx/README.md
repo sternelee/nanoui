@@ -125,9 +125,11 @@ function App() {
   has a value: a record literal gives each one, and `{ ...t, done: true }`
   copies `t` and sets the fields after it.
 - **Elements**: `View`, `Row`, `Column` (a `ui.div` chain), `Text`, `Button`,
-  `Spacer`, `Divider`, `Badge`, `Progress`, `Kbd`, `Icon`, `Image`, `Svg`. A
-  capitalised name that is not one of these is a component. `key={t.id}` names
-  an element in a list (`ui.keyInt` for a number, `ui.key` for a string).
+  `Spacer`, `Divider`, `Badge`, `Progress`, `Kbd`, `Icon`, `Image`, `Svg`,
+  `TextField`, `Checkbox`, `Toggle`, `Slider`, `Segmented`, `Select`,
+  `RadioGroup`, `NumberInput`. A capitalised name that is not one of these is a
+  component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
+  `ui.key` for a string).
 - **Pictures** name a file, not a URL: `<Image src="./logo.png" />` and
   `<Svg src="./mark.svg" />` are read relative to the .tsx that writes them,
   and their bytes are put in the binary when the app is built (`@embedFile`).
@@ -161,6 +163,39 @@ function App() {
   that holds it, a string or a number: `<Segmented value={tab()}
   options={["Day", "Week"]} />`; a string signal is matched against the
   options, and a number's is the index.
+- **Pickers** are `Select`, a list that opens under its button, `RadioGroup`,
+  one option of a few on a row, and `NumberInput`, a number with − and +. Each
+  is bound the same way — `value={filter()}` is the signal it shows and writes
+  back — and each takes `onChange={(v) => …}`, which runs after the signal
+  holds its new value, and `key`.
+
+  ```tsx
+  <Select value={filter()} options={["all", "open", "done"]} placeholder="Any" width={130} disabled />
+  <RadioGroup value={priority()} options={["low", "normal", "high"]} horizontal disabled />
+  <NumberInput value={estimate()} min={5} max={120} step={5} decimals={0} width={110} />
+  ```
+
+  `options` is an array literal of strings. A `Select`'s or a `RadioGroup`'s
+  signal holds a string, a union or a number. A string or a union is matched
+  against the options (`@tagName` for a union, `tsxTag` back into it), and one
+  no option holds is the first option. A number is the option's index: a
+  `RadioGroup` clamps a value below zero to the first option, and a `Select`
+  reads it as nothing chosen, so its placeholder shows — and a choice is only
+  written back when there is one. A `Select` takes `placeholder`, `width` and
+  `disabled`; a `RadioGroup` takes `horizontal` and `disabled`; each `Select`
+  is given an id of the compiler's own (`tsx_select_0`, …), because the open
+  list is state of the context, keyed per parent. A `NumberInput` edits an
+  `f64` and nothing else: `signal<f64>(15)`, or it is refused by name. It
+  takes `min`, `max`, `step`, `decimals` and `width`, and the widget writes
+  through the signal's own pointer, so the signal already holds the new value
+  when `onChange` runs.
+  A picker is not a box and draws its own content: `class` on one is refused
+  (a `Select` or a `NumberInput` says `width={140}`, a `RadioGroup` says
+  `horizontal`, since its rows are their own width), so are children, an
+  unknown prop, and an `options` that is missing, not an array literal,
+  empty, a spread, or not strings. The
+  widgets are `kit`'s, so a file with a picker names it in the preamble —
+  `const kit = nanoui.kit;` — and a file without one is unchanged.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -244,8 +279,11 @@ root that fills the window says `w-full h-full`.
 
 ## What is not in it yet
 
-- **More controls**: pickers (`Select`, a radio group), and a text area beyond
-  `multiline`.
+- **The rest of the forms**: a field with a label over it and a hint or an
+  error under it (`kit.field` is the widget), a text area beyond `multiline`,
+  and a combo box that searches its options (`kit.picker`). A picker binds to a
+  signal, not to a record's field: a row's status is set with
+  `{ ...t, status: "done" }`.
 - **Beyond lists of records**: lists of lists (`Task[][]`) and a union of
   other types than strings.
 - **Tailwind beyond the table**, and dynamic classes (`class={cond ? "a" : "b"}`).
@@ -272,8 +310,9 @@ root that fills the window says `w-full h-full`.
 | `emit_list.zig` | list and record literals, `.map` and `.filter` |
 | `emit_jsx.zig` | elements as widgets |
 | `emit_image.zig` | pictures: an `@embedFile` per src, `ui.image` and `ui.svg` |
+| `emit_pickers.zig` | the pickers: `Select`, `RadioGroup` and `NumberInput`, and the options they share |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
-| `tests.zig` | the compiler's own tests; `tests_lang.zig`, the language's later features |
+| `tests.zig` | the compiler's own tests; `tests_lang.zig` and `tests_pickers.zig`, features in files of their own |
 | `TODO.md` | what is done, what is next, and what a change must leave behind |
 | `harness.zig` | what those tests share: an arena, its context, a substring check |

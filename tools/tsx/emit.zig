@@ -141,9 +141,17 @@ pub const Emit = struct {
     /// The scopes a callback is written from, while probing what it captures.
     caller_scopes: []const std.StringHashMapUnmanaged(Binding) = &.{},
     /// The pictures the view embeds (`@embedFile`), each the first time its
+    /// The pictures the view embeds (`@embedFile`), each the first time its
     /// `src` is written, and where in `out` their consts go.
     assets: image_emit.Table = .{},
     assets_at: usize = 0,
+    /// Whether a picker is used, and so whether the preamble names `kit`;
+    /// where in `out` that line goes.
+    uses_kit: bool = false,
+    kit_at: usize = 0,
+    /// How many `Select`s are written, for the id each keeps its open list
+    /// under: `kit.select`'s state is per parent, so two in one row differ.
+    selects: usize = 0,
 
     pub fn line(e: *Emit, comptime fmt: []const u8, args: anytype) diag.Error!void {
         if (fmt.len > 0) try e.out.appendSlice(e.x.a, spaces[0..@min(spaces.len, e.indent * 4)]);
@@ -253,6 +261,8 @@ pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8, where: ima
     try e.line("const nanoui = @import(\"nanoui\");", .{});
     try e.line("const ui = nanoui.ui;", .{});
     try e.line("const motion = ui.motion;", .{});
+    // A picker calls `kit`, whose line is written here once one is used.
+    e.kit_at = e.out.items.len;
     for (prog.imports) |imp| {
         if (std.mem.eql(u8, imp.path, "nanoui")) {
             if (imp.alias) |a| try e.line("const {s} = nanoui;", .{a});
@@ -292,6 +302,7 @@ pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8, where: ima
     try e.line("}}", .{});
     const asset_consts = try e.assets.consts(&e);
     if (asset_consts.len > 0) try e.out.insertSlice(x.a, e.assets_at, asset_consts);
+    if (e.uses_kit) try e.out.insertSlice(x.a, e.kit_at, "const kit = nanoui.kit;\n");
     return e.out.items;
 }
 

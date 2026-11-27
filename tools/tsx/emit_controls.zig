@@ -5,6 +5,7 @@ const ast = @import("ast.zig");
 const diag = @import("diag.zig");
 const emit = @import("emit.zig");
 const emit_jsx_mod = @import("emit_jsx.zig");
+const pickers = @import("emit_pickers.zig");
 
 pub fn progress(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     const v = j.prop("value") orelse return e.x.fail(j.line, "<Progress> needs value={{…}}", .{});
@@ -35,7 +36,7 @@ pub fn numberOf(e: *emit.Emit, v: *ast.Expr, what: []const u8) diag.Error!f32 {
 
 /// `value={name()}`: the signal a widget edits, which it takes a pointer
 /// to. `want` is the type the widget needs.
-fn boundSignal(e: *emit.Emit, j: *ast.Jsx, prop: []const u8, want: ?ast.Type) diag.Error!*emit.Signal {
+pub fn boundSignal(e: *emit.Emit, j: *ast.Jsx, prop: []const u8, want: ?ast.Type) diag.Error!*emit.Signal {
     const v = j.prop(prop) orelse return e.x.fail(j.line, "<{s}> needs {s}={{signal()}}: the signal it edits", .{ j.name, prop });
     if (v.kind != .call or v.kind.call.callee.kind != .ident or v.kind.call.args.len != 0) {
         return e.x.fail(v.line, "<{s}>'s {s} is the signal it edits: {s}={{name()}}", .{ j.name, prop, prop });
@@ -59,7 +60,7 @@ pub fn typeName(ty: ast.Type) []const u8 {
     };
 }
 
-fn stringProp(e: *emit.Emit, v: *ast.Expr, what: []const u8) diag.Error![]const u8 {
+pub fn stringProp(e: *emit.Emit, v: *ast.Expr, what: []const u8) diag.Error![]const u8 {
     return switch (v.kind) {
         .string => |s| emit.quote(e.x.a, s),
         else => e.x.fail(v.line, "{s} is a string literal", .{what}),
@@ -67,7 +68,7 @@ fn stringProp(e: *emit.Emit, v: *ast.Expr, what: []const u8) diag.Error![]const 
 }
 
 /// A prop that is `true` alone (`password`) or an expression (`password={x}`).
-fn boolField(e: *emit.Emit, j: *ast.Jsx, name: []const u8, zig_name: []const u8, fields: *std.ArrayList([]const u8)) diag.Error!void {
+pub fn boolField(e: *emit.Emit, j: *ast.Jsx, name: []const u8, zig_name: []const u8, fields: *std.ArrayList([]const u8)) diag.Error!void {
     if (!j.has(name)) return;
     const v = j.prop(name) orelse {
         try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".{s} = true", .{zig_name}));
@@ -77,7 +78,7 @@ fn boolField(e: *emit.Emit, j: *ast.Jsx, name: []const u8, zig_name: []const u8,
 }
 
 /// A prop whose value is a number: `.min = 0`.
-fn numField(e: *emit.Emit, j: *ast.Jsx, name: []const u8, zig_name: []const u8, fields: *std.ArrayList([]const u8)) diag.Error!void {
+pub fn numField(e: *emit.Emit, j: *ast.Jsx, name: []const u8, zig_name: []const u8, fields: *std.ArrayList([]const u8)) diag.Error!void {
     const v = j.prop(name) orelse return;
     _ = try numberOf(e, v, name);
     try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".{s} = {s}", .{ zig_name, try emit.expr(e, v) }));
@@ -171,18 +172,7 @@ pub fn slider(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
 /// of a list, bound to the signal that holds it.
 pub fn segmented(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     const s = try boundSignal(e, j, "value", null);
-    const opts = j.prop("options") orelse return e.x.fail(j.line, "<Segmented> needs options={{[\"a\", \"b\"]}}", .{});
-    if (opts.kind != .array or opts.kind.array.len == 0) return e.x.fail(opts.line, "a Segmented's options are an array of strings", .{});
-    var list: std.ArrayList(u8) = .empty;
-    for (opts.kind.array, 0..) |item, i| {
-        const ex = switch (item) {
-            .expr => |ex| ex,
-            .spread => return e.x.fail(opts.line, "a Segmented's options are written out", .{}),
-        };
-        if (ex.kind != .string) return e.x.fail(ex.line, "a Segmented's options are strings", .{});
-        if (i > 0) try list.appendSlice(e.x.a, ", ");
-        try list.appendSlice(e.x.a, try emit.quote(e.x.a, ex.kind.string));
-    }
+    const list = try pickers.options(e, j, pickers.segmented_wording);
     const union_values = if (s.ty == .name) e.types.unionValues(s.ty.name) else null;
     const write = if (union_values != null)
         try emit.signalWrite(e.x.a, s, try std.fmt.allocPrint(e.x.a, "tsxTag({s}, opts[chosen])", .{s.ty.name}))
@@ -191,7 +181,7 @@ pub fn segmented(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     const is_number = s.ty == .number;
     try e.line("{{", .{});
     e.indent += 1;
-    try e.line("const opts: []const []const u8 = &.{{ {s} }};", .{list.items});
+    try e.line("const opts: []const []const u8 = &.{{ {s} }};", .{list});
     if (is_number) {
         try e.line("var chosen: usize = if (s.{s} < 0) 0 else @min(@as(usize, @intCast(s.{s})), opts.len - 1);", .{ s.name, s.name });
     } else if (s.ty == .string or union_values != null) {

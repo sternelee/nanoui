@@ -5,6 +5,7 @@
 //! a leak.
 const std = @import("std");
 const ui = @import("nanoui").ui;
+const kit = @import("nanoui").kit;
 const testing = std.testing;
 const generated = @import("generated.zig");
 const compiler = @import("tsx");
@@ -19,10 +20,14 @@ const Handwritten = struct {
     show_done: bool = true,
     filter: Filter = .all,
     selected: []const u8 = "",
+    priority: Priority = .normal,
+    estimate: f64 = 15,
 
-    const Task = struct { id: i32, title: []const u8, done: bool };
-    /// `type Filter = "all" | "open"` in the TSX.
-    const Filter = enum { all, open };
+    const Task = struct { id: i32, title: []const u8, done: bool, priority: Priority, estimate: f64 };
+    /// `type Filter = "all" | "open" | "done"` in the TSX.
+    const Filter = enum { all, open, done };
+    /// `type Priority = "low" | "normal" | "high"`.
+    const Priority = enum { low, normal, high };
 
     fn deinit(s: *Handwritten) void {
         for (s.tasks.items) |t| s.gpa.free(t.title);
@@ -32,7 +37,7 @@ const Handwritten = struct {
 
     fn add(s: *Handwritten) !void {
         const title = try s.gpa.dupe(u8, s.draft.text());
-        try s.tasks.append(s.gpa, .{ .id = s.next_id, .title = title, .done = false });
+        try s.tasks.append(s.gpa, .{ .id = s.next_id, .title = title, .done = false, .priority = s.priority, .estimate = s.estimate });
         s.next_id += 1;
         s.draft.set("");
     }
@@ -50,7 +55,16 @@ const Handwritten = struct {
             if (!s.tasks.items[n].done) open_count += 1;
         }
 
-        const root = ui.div(c).column().wFull().hFull().itemsStretch().gap(12).p(16).bg(ui.Color.hex(0xf9fafb));
+        // The filter's choice, as the index `kit.select` edits.
+        var filter_at: ?usize = null;
+        for ([_][]const u8{ "all", "open", "done" }, 0..) |o, at| {
+            if (std.mem.eql(u8, @tagName(s.filter), o)) {
+                filter_at = at;
+                break;
+            }
+        }
+
+        const root = ui.div(c).column().wFull().hFull().itemsStretch().gap(8).p(16).bg(ui.Color.hex(0xf9fafb));
         defer root.end();
 
         const bar = ui.div(c).row().wFull().itemsCenter().gap(8).px(16).py(12).bg(.white).border(ui.Color.hex(0xe5e7eb));
@@ -62,11 +76,18 @@ const Handwritten = struct {
 
         const entry = ui.div(c).row().itemsCenter().gap(8);
         defer entry.end();
-        if (ui.textField(c, &s.draft, .{ .placeholder = "New task", .width = .{ .px = 220 } }).submitted and s.draft.text().len > 0) s.add() catch {};
+        if (ui.textField(c, &s.draft, .{ .placeholder = "New task", .width = .{ .px = 150 } }).submitted and s.draft.text().len > 0) s.add() catch {};
         if (ui.button(c, "Add", .{ .variant = .primary }).clicked and s.draft.text().len > 0) s.add() catch {};
         ui.spacer(c);
-        var filter_sel: usize = @backingInt(s.filter);
-        if (ui.segmented(c, &.{ "all", "open" }, &filter_sel)) s.filter = if (filter_sel == 1) .open else .all;
+        var priority_at: usize = @backingInt(s.priority);
+        if (kit.radioGroup(c, &.{ "low", "normal", "high" }, &priority_at, .{ .horizontal = true })) s.priority = @fromBackingInt(@intCast(priority_at));
+        _ = kit.numberInput(c, &s.estimate, .{ .min = 5, .max = 120, .step = 5, .width = 90 });
+
+        const filters = ui.div(c).row().itemsCenter().gap(8);
+        defer filters.end();
+        if (kit.select(c, "tsx_select_0", &.{ "all", "open", "done" }, &filter_at, .{ .width = 130 })) {
+            if (filter_at) |at| s.filter = @fromBackingInt(@intCast(at));
+        }
         _ = ui.checkbox(c, "Show done", &s.show_done);
 
         if (s.tasks.items.len == 0) {
@@ -81,6 +102,7 @@ const Handwritten = struct {
             while (i < s.tasks.items.len) : (i += 1) {
                 const t = s.tasks.items[i];
                 if (s.filter == .open and t.done) continue;
+                if (s.filter == .done and !t.done) continue;
                 if (!s.show_done and t.done) continue;
                 ui.keyInt(c, @intCast(t.id));
                 const row = ui.div(c).row().wFull().itemsCenter().gap(12).px(12).py(8).bg(.white).rounded(12);
@@ -88,6 +110,8 @@ const Handwritten = struct {
                 if (ui.button(c, if (t.done) "Undo" else "Done", .{ .variant = .ghost }).clicked) s.tasks.items[i].done = !t.done;
                 if (ui.button(c, t.title, .{ .variant = .ghost }).clicked) s.selected = t.title;
                 ui.spacer(c);
+                ui.text(c, @tagName(t.priority), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
+                ui.text(c, c.print("{} min", .{t.estimate}), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
                 ui.text(c, if (t.done) "done" else "open", .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
                 if (ui.button(c, "Remove", .{ .variant = .ghost }).clicked) {
                     s.gpa.free(t.title);
@@ -122,6 +146,32 @@ test "generated.zig is what the compiler makes of App.tsx" {
     try testing.expectEqualStrings(try tokens(a, @embedFile("generated.zig")), try tokens(a, out));
 }
 
+/// Clicks the middle of the icon named `name`: the number input's `minus`
+/// and `plus` say nothing else.
+fn clickIcon(t: *ui.Tester, name: []const u8) !void {
+    for (t.ctx.nodes.items) |n| switch (n.content) {
+        .icon => |ic| if (std.mem.eql(u8, ic.name, name)) {
+            t.click(n.rect.x + n.rect.w / 2, n.rect.y + n.rect.h / 2);
+            return;
+        },
+        else => {},
+    };
+    return error.IconNotFound;
+}
+
+/// Clicks the middle of the last text `s` in the frame: a list opened over
+/// the page is drawn after it, so its options come last.
+fn clickLast(t: *ui.Tester, s: []const u8) void {
+    var found: ?ui.Rect = null;
+    for (t.ctx.nodes.items) |n| switch (n.content) {
+        .text => |tx| if (std.mem.eql(u8, tx.str, s)) {
+            found = n.rect;
+        },
+        else => {},
+    };
+    if (found) |r| t.click(r.x + r.w / 2, r.y + r.h / 2);
+}
+
 test "the generated screen is the handwritten one" {
     var g = generated.State.init(testing.allocator);
     defer g.deinit();
@@ -136,7 +186,7 @@ test "the generated screen is the handwritten one" {
     defer th.deinit();
 
     try testing.expectEqual(th.ctx.nodes.items.len, t.ctx.nodes.items.len);
-    for ([_][]const u8{ "Tasks", "0 left", "New task", "Add", "all", "open", "Show done", "No tasks yet", "0 tasks", "none selected" }) |text| {
+    for ([_][]const u8{ "Tasks", "0 left", "New task", "Add", "low", "normal", "high", "15", "all", "Show done", "No tasks yet", "0 tasks", "none selected" }) |text| {
         try testing.expect(t.hasText(text));
         try testing.expect(th.hasText(text));
     }
@@ -206,7 +256,7 @@ test "a list: add, toggle and remove; the checkbox hides what is done" {
     try testing.expect(t.hasText("No tasks yet"));
 }
 
-test "a callback with a value: picking a row, and the segmented filter" {
+test "a callback with a value: picking a row out of the list" {
     var g = generated.State.init(testing.allocator);
     defer g.deinit();
     var t: ui.Tester = undefined;
@@ -223,14 +273,68 @@ test "a callback with a value: picking a row, and the segmented filter" {
     try t.clickText("Buy milk");
     try testing.expectEqualStrings("Buy milk", g.selected);
     try testing.expect(t.hasText("Buy milk"));
+}
 
-    // The filter is one choice out of two, bound to the string it holds.
-    try t.clickText("Done");
-    try testing.expect(g.tasks[0].done);
-    try t.clickText("open");
-    try testing.expectEqual(generated.Filter.open, g.filter);
-    try testing.expect(!t.hasText("Undo")); // the done row is not shown
+test "the pickers: a dropdown filter, a radio priority, and the estimate's plus" {
+    var g = generated.State.init(testing.allocator);
+    defer g.deinit();
+    var t: ui.Tester = undefined;
+    try t.init(testing.allocator, .init(&g, generated.view), .{ .width = 560, .height = 420 });
+    defer t.deinit();
+
+    // The number input edits the estimate through the state's own field,
+    // a step at a time, within its bounds.
+    try testing.expectEqual(@as(f64, 15), g.estimate);
+    try clickIcon(&t, "plus");
+    t.settle(1);
+    try testing.expectEqual(@as(f64, 20), g.estimate);
+    try clickIcon(&t, "minus");
+    t.settle(1);
+    try testing.expectEqual(@as(f64, 15), g.estimate);
+
+    // A radio: the priority the next task is given.
+    try t.clickText("high");
+    try testing.expectEqual(generated.Priority.high, g.priority);
+
+    // The filter is a dropdown. Its button shows the choice it holds; the
+    // list opens under it, and "open" is drawn only while it is open.
+    try testing.expect(!t.hasText("open"));
     try t.clickText("all");
+    t.settle(1);
+    try testing.expect(t.hasText("open") and t.hasText("done"));
+    clickLast(&t, "done");
+    t.settle(1);
+    try testing.expectEqual(generated.Filter.done, g.filter);
+    try t.clickText("done");
+    t.settle(1);
+    clickLast(&t, "all");
+    t.settle(1);
     try testing.expectEqual(generated.Filter.all, g.filter);
+
+    // The task keeps what the two pickers held when it was added.
+    try t.clickText("New task");
+    t.typeText("Buy milk");
+    t.key(.enter);
+    try testing.expectEqual(@as(usize, 1), g.tasks.len);
+    try testing.expectEqual(generated.Priority.high, g.tasks[0].priority);
+    try testing.expectEqual(@as(f64, 15), g.tasks[0].estimate);
+    try testing.expect(t.hasText("high"));
+    try testing.expect(t.hasText("15 min"));
+
+    // A done task is what "done" shows and what "open" hides.
+    try t.clickText("Done"); // the row's own button
+    try testing.expect(g.tasks[0].done);
     try testing.expect(t.hasText("Undo"));
+    try t.clickText("all"); // the dropdown's button, showing the choice it holds
+    t.settle(1);
+    clickLast(&t, "open");
+    t.settle(1);
+    try testing.expectEqual(generated.Filter.open, g.filter);
+    try testing.expect(!t.hasText("Buy milk"));
+    try t.clickText("open");
+    t.settle(1);
+    clickLast(&t, "done");
+    t.settle(1);
+    try testing.expectEqual(generated.Filter.done, g.filter);
+    try testing.expect(t.hasText("Buy milk"));
 }

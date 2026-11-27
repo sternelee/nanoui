@@ -14,8 +14,10 @@ const Case = harness.Case;
 const has = harness.has;
 
 test {
-    // The language's later features: their tests live in a file of their own.
+    // The language's later features, and the pickers: their tests live in
+    // files of their own.
     _ = @import("tests_lang.zig");
+    _ = @import("tests_pickers.zig");
 }
 
 test "tokens: strings, templates and comments" {

@@ -1,16 +1,19 @@
-import { signal, View, Row, Column, Text, Button, Spacer, Badge, TextField, Checkbox, Segmented, Image, Svg } from "nanoui";
+import { signal, View, Row, Column, Text, Button, Spacer, Badge, TextField, Checkbox, Select, RadioGroup, NumberInput, Image, Svg } from "nanoui";
 
 // A screen in TSX, compiled to Zig ahead of time: no JavaScript runs in the app.
 // A record is an interface; a signal that holds a list owns its memory; a
 // TextField edits the string signal it is bound to; a component takes props.
 
 // A union is one of a fixed set of values: a Zig enum.
-type Filter = "all" | "open";
+type Filter = "all" | "open" | "done";
+type Priority = "low" | "normal" | "high";
 
 interface Task {
   id: number;
   title: string;
   done: boolean;
+  priority: Priority;
+  estimate: f64;
 }
 
 function Toolbar({ title, left }: { title: string; left: number }) {
@@ -30,6 +33,8 @@ function TaskRow({ task, onToggle, onRemove, onSelect }: { task: Task; onToggle:
       <Button variant="ghost" onPress={onToggle}>{task.done ? "Undo" : "Done"}</Button>
       <Button variant="ghost" onPress={() => onSelect(task)}>{task.title}</Button>
       <Spacer />
+      <Text class="text-xs text-gray-400">{task.priority}</Text>
+      <Text class="text-xs text-gray-400">{task.estimate} min</Text>
       <Text class="text-xs text-gray-400">{task.done ? "done" : "open"}</Text>
       <Button variant="ghost" onPress={onRemove}>Remove</Button>
     </Row>
@@ -59,6 +64,10 @@ function App() {
   const show_done = signal(true);
   const filter = signal<Filter>("all");
   const selected = signal("");
+  // What the next task is: a radio group for its priority, a number for the
+  // minutes it is expected to take.
+  const priority = signal<Priority>("normal");
+  const estimate = signal<f64>(15);
 
   // A count by hand: a while loop over the list.
   let open_count = 0;
@@ -70,19 +79,23 @@ function App() {
 
   function add() {
     if (draft().length === 0) return;
-    tasks.set([...tasks(), { id: next_id(), title: draft(), done: false }]);
+    tasks.set([...tasks(), { id: next_id(), title: draft(), done: false, priority: priority(), estimate: estimate() }]);
     next_id.update((n) => n + 1);
     draft.set("");
   }
 
   return (
-    <Column class="w-full h-full items-stretch gap-3 p-4 bg-gray-50">
+    <Column class="w-full h-full items-stretch gap-2 p-4 bg-gray-50">
       <Toolbar title="Tasks" left={open_count} />
       <Row class="items-center gap-2">
-        <TextField value={draft()} placeholder="New task" width={220} onSubmit={add} />
+        <TextField value={draft()} placeholder="New task" width={150} onSubmit={add} />
         <Button variant="primary" onPress={add}>Add</Button>
         <Spacer />
-        <Segmented value={filter()} options={["all", "open"]} />
+        <RadioGroup value={priority()} options={["low", "normal", "high"]} horizontal />
+        <NumberInput value={estimate()} min={5} max={120} step={5} width={90} />
+      </Row>
+      <Row class="items-center gap-2">
+        <Select value={filter()} options={["all", "open", "done"]} width={130} />
         <Checkbox checked={show_done()}>Show done</Checkbox>
       </Row>
       {tasks().length === 0
@@ -91,7 +104,7 @@ function App() {
             <Text class="text-sm text-gray-500">No tasks yet</Text>
           </Column>
         : <TaskList
-            shown={tasks().filter((t) => filter() === "all" || !t.done).filter((t) => show_done() || !t.done)}
+            shown={tasks().filter((t) => filter() === "all" || (filter() === "done" ? t.done : !t.done)).filter((t) => show_done() || !t.done)}
             onToggle={(t) => tasks.update((list) => list.map((x) => x.id === t.id ? { ...x, done: !x.done } : x))}
             onRemove={(t) => tasks.update((list) => list.filter((x) => x.id !== t.id))}
             onSelect={(chosen) => selected.set(chosen.title)}
