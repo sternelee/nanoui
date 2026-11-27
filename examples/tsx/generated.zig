@@ -11,6 +11,7 @@ const Column = nanoui.Column;
 const Text = nanoui.Text;
 const Button = nanoui.Button;
 const Spacer = nanoui.Spacer;
+const Divider = nanoui.Divider;
 const Badge = nanoui.Badge;
 const TextField = nanoui.TextField;
 const Checkbox = nanoui.Checkbox;
@@ -21,6 +22,9 @@ const Image = nanoui.Image;
 const Svg = nanoui.Svg;
 const Avatar = nanoui.Avatar;
 const AvatarGroup = nanoui.AvatarGroup;
+const Collapsible = nanoui.Collapsible;
+const Dialog = nanoui.Dialog;
+const Sheet = nanoui.Sheet;
 
 /// `./assets/nanoui.png`, embedded at build time.
 const tsx_asset_0 = @embedFile("./assets/nanoui.png");
@@ -71,6 +75,9 @@ pub const State = struct {
     priority: Priority = .normal,
     estimate: f64 = 15,
     owner: []const u8 = "",
+    confirm: bool = false,
+    summary: bool = true,
+    detail: bool = false,
     retired: std.ArrayList(Retired) = .empty,
 
     pub fn init(gpa: std.mem.Allocator) State {
@@ -224,6 +231,7 @@ fn tsxFmt(c: *ui.Context, comptime fmt: []const u8, args: anytype) []const u8 {
 pub const Toolbar_Props = struct {
     title: []const u8,
     left: i32,
+    onClear: Callback = .{},
 };
 
 pub const TaskRow_Props = struct {
@@ -250,6 +258,12 @@ fn Toolbar(s: *State, c: *ui.Context, p: Toolbar_Props) void {
         ui.text(c, tsxStr(c, p.title), .{ .size = 18, .weight = .semibold, .color = ui.Color.hex(0x111827) });
         ui.spacer(c);
         kit.avatarGroup(c, &.{ "Ada", "Bob", "Cy", "Dee" }, .{ .size = 22, .max = 3 });
+        {
+            const it2 = ui.button(c, "Clear all", .{ .variant = .ghost });
+            if (it2.clicked) {
+                p.onClear.call(s, c);
+            }
+        }
         ui.badge(c, tsxFmt(c, "{} left", .{p.left}), ui.Color.hex(0x2563eb));
     }
 }
@@ -258,17 +272,17 @@ fn TaskRow(s: *State, c: *ui.Context, p: TaskRow_Props) void {
     _ = &s;
     _ = &c;
     {
-        const d2 = ui.div(c).row().wFull().itemsCenter().gap(12).px(12).py(8).bg(ui.Color.hex(0xffffff)).rounded(12);
-        defer d2.end();
+        const d3 = ui.div(c).row().wFull().itemsCenter().gap(12).px(12).py(8).bg(ui.Color.hex(0xffffff)).rounded(12);
+        defer d3.end();
         {
-            const it3 = ui.button(c, (if (p.task.done) "Undo" else "Done"), .{ .variant = .ghost });
-            if (it3.clicked) {
+            const it4 = ui.button(c, (if (p.task.done) "Undo" else "Done"), .{ .variant = .ghost });
+            if (it4.clicked) {
                 p.onToggle.call(s, c);
             }
         }
         {
-            const it4 = ui.button(c, p.task.title, .{ .variant = .ghost });
-            if (it4.clicked) {
+            const it5 = ui.button(c, p.task.title, .{ .variant = .ghost });
+            if (it5.clicked) {
                 return p.onSelect.call(s, c, p.task);
             }
         }
@@ -278,8 +292,8 @@ fn TaskRow(s: *State, c: *ui.Context, p: TaskRow_Props) void {
         ui.text(c, tsxStr(c, tsxFmt(c, "{} min", .{p.task.estimate})), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
         ui.text(c, tsxStr(c, (if (p.task.done) "done" else "open")), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
         {
-            const it5 = ui.button(c, "Remove", .{ .variant = .ghost });
-            if (it5.clicked) {
+            const it6 = ui.button(c, "Remove", .{ .variant = .ghost });
+            if (it6.clicked) {
                 p.onRemove.call(s, c);
             }
         }
@@ -290,16 +304,16 @@ fn TaskList(s: *State, c: *ui.Context, p: TaskList_Props) void {
     _ = &s;
     _ = &c;
     {
-        const d6 = ui.div(c).column().wFull().gap(8);
-        defer d6.end();
+        const d7 = ui.div(c).column().wFull().gap(8);
+        defer d7.end();
         for (p.shown) |t| {
             ui.keyInt(c, @intCast(t.id));
             {
-                const ctx8 = c.alloc().create(cb7_Ctx) catch return;
-                ctx8.* = .{ .f0 = p.onToggle, .f1 = t };
-                const ctx10 = c.alloc().create(cb9_Ctx) catch return;
-                ctx10.* = .{ .f0 = p.onRemove, .f1 = t };
-                TaskRow(s, c, .{ .task = t, .onToggle = .{ .ctx = ctx8, .f = cb7 }, .onRemove = .{ .ctx = ctx10, .f = cb9 }, .onSelect = p.onSelect });
+                const ctx9 = c.alloc().create(cb8_Ctx) catch return;
+                ctx9.* = .{ .f0 = p.onToggle, .f1 = t };
+                const ctx11 = c.alloc().create(cb10_Ctx) catch return;
+                ctx11.* = .{ .f0 = p.onRemove, .f1 = t };
+                TaskRow(s, c, .{ .task = t, .onToggle = .{ .ctx = ctx9, .f = cb8 }, .onRemove = .{ .ctx = ctx11, .f = cb10 }, .onSelect = p.onSelect });
             }
         }
     }
@@ -319,22 +333,22 @@ fn App(s: *State, c: *ui.Context) void {
         }
     }
     {
-        const d12 = ui.div(c).column().wFull().hFull().itemsStretch().gap(8).p(16).bg(ui.Color.hex(0xf9fafb));
-        defer d12.end();
-        Toolbar(s, c, .{ .title = "Tasks", .left = open_count });
+        const d14 = ui.div(c).column().wFull().hFull().itemsStretch().gap(8).p(16).bg(ui.Color.hex(0xf9fafb));
+        defer d14.end();
+        Toolbar(s, c, .{ .title = "Tasks", .left = open_count, .onClear = .{ .f = cb15 } });
         {
-            const d13 = ui.div(c).row().itemsCenter().gap(8);
-            defer d13.end();
+            const d16 = ui.div(c).row().itemsCenter().gap(8);
+            defer d16.end();
             {
-                const it14 = ui.textField(c, &s.draft, .{ .placeholder = "New task", .width = .{ .px = 150 } });
-                if (it14.submitted) {
-                    add11(null, s, c);
+                const it17 = ui.textField(c, &s.draft, .{ .placeholder = "New task", .width = .{ .px = 150 } });
+                if (it17.submitted) {
+                    add12(null, s, c);
                 }
             }
             {
-                const it15 = ui.button(c, "Add", .{ .variant = .primary });
-                if (it15.clicked) {
-                    add11(null, s, c);
+                const it18 = ui.button(c, "Add", .{ .variant = .primary });
+                if (it18.clicked) {
+                    add12(null, s, c);
                 }
             }
             ui.spacer(c);
@@ -354,8 +368,8 @@ fn App(s: *State, c: *ui.Context) void {
             _ = kit.numberInput(c, &s.estimate, .{ .min = 5, .max = 120, .step = 5, .width = 90 });
         }
         {
-            const d16 = ui.div(c).row().itemsCenter().gap(8);
-            defer d16.end();
+            const d19 = ui.div(c).row().itemsCenter().gap(8);
+            defer d19.end();
             {
                 const opts: []const []const u8 = &.{ "all", "open", "done" };
                 var chosen: ?usize = null;
@@ -392,8 +406,8 @@ fn App(s: *State, c: *ui.Context) void {
         }
         if (@as(i32, @intCast(s.tasks.len)) == 0) {
             {
-                const d18 = ui.div(c).column().wFull().itemsCenter().gap(8).py(24);
-                defer d18.end();
+                const d21 = ui.div(c).column().wFull().itemsCenter().gap(8).py(24);
+                defer d21.end();
                 _ = ui.svg(c, .{ .key = "./assets/mark.svg", .bytes = tsx_asset_1, .size = 32, .color = ui.Color.hex(0xd1d5db) });
                 ui.text(c, tsxStr(c, "No tasks yet"), .{ .size = 14, .color = ui.Color.hex(0x6b7280) });
             }
@@ -410,11 +424,37 @@ fn App(s: *State, c: *ui.Context) void {
                     if (s.show_done or !(t.done)) blk_l.append(c.alloc(), t) catch {};
                 }
                 break :blk blk_l.items;
-            }), .onToggle = .{ .f = cb19 }, .onRemove = .{ .f = cb20 }, .onSelect = .{ .f = cb21 } });
+            }), .onToggle = .{ .f = cb22 }, .onRemove = .{ .f = cb23 }, .onSelect = .{ .f = cb24 } });
         }
         ui.divider(c);
-        ui.text(c, tsxStr(c, tsxFmt(c, "{} tasks", .{@as(i32, @intCast(s.tasks.len))})), .{ .size = 12, .color = ui.Color.hex(0x9ca3af), .mono = true });
-        ui.text(c, tsxStr(c, (if (std.mem.eql(u8, s.selected, "")) "none selected" else s.selected)), .{ .size = 12, .color = ui.Color.hex(0x6b7280) });
+        if (kit.collapsible(c, "tsx_collapsible_0", "Summary", &s.summary)) |sec25| {
+            defer sec25.end();
+            ui.text(c, tsxStr(c, tsxFmt(c, "{} tasks", .{@as(i32, @intCast(s.tasks.len))})), .{ .size = 12, .color = ui.Color.hex(0x9ca3af), .mono = true });
+            ui.text(c, tsxStr(c, (if (std.mem.eql(u8, s.selected, "")) "none selected" else s.selected)), .{ .size = 12, .color = ui.Color.hex(0x6b7280) });
+        }
+        if (kit.dialog(c, "tsx_dialog_0", &s.confirm, .{ .title = "Clear all tasks?", .description = "This cannot be undone.", .ok = "Clear", .cancel = "Keep", .ok_variant = .danger, .overlay_closable = true, .close_button = true })) |dlg26| {
+            ui.text(c, tsxStr(c, tsxFmt(c, "{} tasks will be removed.", .{@as(i32, @intCast(s.tasks.len))})), .{ .size = 14, .color = ui.Color.hex(0x6b7280) });
+            switch (dlg26.end()) {
+                .ok => {
+                    clear13(null, s, c);
+                },
+                .cancel => {
+                    s.confirm = false;
+                },
+                .none => {},
+            }
+        }
+        if (kit.sheet(c, "tsx_sheet_0", &s.detail, .{ .side = .right, .size = 280, .title = "Task" })) |panel27| {
+            defer panel27.end();
+            ui.text(c, tsxStr(c, s.selected), .{ .size = 16, .weight = .semibold, .color = ui.Color.hex(0x111827) });
+            ui.text(c, tsxStr(c, "Opened from its row: the same title, in the panel."), .{ .size = 12, .color = ui.Color.hex(0x6b7280) });
+            {
+                const it28 = ui.button(c, "Close", .{ .variant = .ghost });
+                if (it28.clicked) {
+                    s.detail = false;
+                }
+            }
+        }
     }
 }
 
@@ -428,31 +468,31 @@ const CallbackTask = struct {
     }
 };
 
-const cb7_Ctx = struct {
+const cb8_Ctx = struct {
     f0: CallbackTask,
     f1: Task,
 };
-fn cb7(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
+fn cb8(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
-    const cap: *const cb7_Ctx = @ptrCast(@alignCast(ctx.?));
+    const cap: *const cb8_Ctx = @ptrCast(@alignCast(ctx.?));
     return cap.f0.call(s, c, cap.f1);
 }
 
-const cb9_Ctx = struct {
+const cb10_Ctx = struct {
     f0: CallbackTask,
     f1: Task,
 };
-fn cb9(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
+fn cb10(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
-    const cap: *const cb9_Ctx = @ptrCast(@alignCast(ctx.?));
+    const cap: *const cb10_Ctx = @ptrCast(@alignCast(ctx.?));
     return cap.f0.call(s, c, cap.f1);
 }
 
-fn add11(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
+fn add12(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
@@ -471,7 +511,25 @@ fn add11(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
     }
 }
 
-fn cb19(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn clear13(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
+    _ = &ctx;
+    _ = &s;
+    _ = &c;
+    {
+        s.setTasks(&.{});
+        s.setSelected("");
+        s.detail = false;
+    }
+}
+
+fn cb15(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
+    _ = &ctx;
+    _ = &s;
+    _ = &c;
+    s.confirm = true;
+}
+
+fn cb22(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
@@ -488,7 +546,7 @@ fn cb19(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     }));
 }
 
-fn cb20(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb23(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
@@ -501,11 +559,14 @@ fn cb20(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     }));
 }
 
-fn cb21(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb24(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
-    s.setSelected(arg.title);
+    {
+        s.setSelected(arg.title);
+        s.detail = true;
+    }
 }
 
 /// The app's view: `ui.View.init(&state, view)`.

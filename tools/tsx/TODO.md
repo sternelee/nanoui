@@ -46,6 +46,15 @@ idle app runs no JavaScript, no engine and no GC.
       is one `kit` call, draws itself, refuses `class` and children by name,
       and a `Tabs` binds the way a picker binds: a number signal is the
       index, a string or a union is matched against its items.
+- [x] **Disclosure and overlays** — `Collapsible` and `Accordion`
+      (`kit.collapsible`/`kit.accordion`: a section that opens to its
+      children while its signal holds true), `Dialog` (`kit.dialog`: title,
+      description, ok/cancel, the variant each, `onOk`/`onCancel` given the
+      result) and `Sheet` (`kit.sheet`: a panel from an edge). These are the
+      first elements that take a state pointer *and* children: `open` names
+      the signal, and a `State` field and a `useState` local are both passed
+      as the pointer the widget edits. Bindings are `e.tempName`d, so an
+      `Accordion` dropped beside an app's own `var i` builds.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

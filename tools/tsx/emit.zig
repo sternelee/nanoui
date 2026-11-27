@@ -82,6 +82,15 @@ pub const Binding = struct { text: []const u8, ty: ?ast.Type = null };
 /// A component-local piece of state: `useState(...)`, kept in the context.
 pub const LocalState = struct { ty: ast.Type, zig_type: []const u8 };
 
+/// How many of each element that keeps its state under an id are written:
+/// one counter each (`Emit.ids`).
+pub const Ids = struct {
+    collapsible: usize = 0,
+    accordion: usize = 0,
+    dialog: usize = 0,
+    sheet: usize = 0,
+};
+
 /// `onToggle={() => …}` given to a component: a function the component calls.
 pub const Callback = struct {
     /// The Zig name of the function written for it.
@@ -152,6 +161,10 @@ pub const Emit = struct {
     /// How many `Select`s are written, for the id each keeps its open list
     /// under: `kit.select`'s state is per parent, so two in one row differ.
     selects: usize = 0,
+    /// How many of each element that keeps its state under an id are
+    /// written: `tsx_dialog_0`, `tsx_dialog_1` — two on one screen must not
+    /// share the motion and the open list of one.
+    ids: Ids = .{},
 
     pub fn line(e: *Emit, comptime fmt: []const u8, args: anytype) diag.Error!void {
         if (fmt.len > 0) try e.out.appendSlice(e.x.a, spaces[0..@min(spaces.len, e.indent * 4)]);
@@ -163,6 +176,14 @@ pub const Emit = struct {
     pub fn hasOwned(e: *Emit) bool {
         for (e.signals.items) |s| if (s.owned) return true;
         return false;
+    }
+
+    /// The id the next `what` keeps its state under, as the Zig string a
+    /// call is given: `"tsx_dialog_0"`, then `"tsx_dialog_1"`.
+    pub fn nextId(e: *Emit, comptime what: []const u8) diag.Error![]const u8 {
+        const n = @field(e.ids, what);
+        @field(e.ids, what) = n + 1;
+        return std.fmt.allocPrint(e.x.a, "\"tsx_" ++ what ++ "_{d}\"", .{n});
     }
 
     /// Whether any component takes a callback, and so whether `Callback` is

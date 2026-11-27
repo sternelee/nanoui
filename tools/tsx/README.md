@@ -127,8 +127,9 @@ function App() {
 - **Elements**: `View`, `Row`, `Column` (a `ui.div` chain), `Text`, `Button`,
   `Spacer`, `Divider`, `Badge`, `Progress`, `Kbd`, `Icon`, `Image`, `Svg`,
   `TextField`, `Checkbox`, `Toggle`, `Slider`, `Segmented`, `Select`,
-  `RadioGroup`, `NumberInput`, `Avatar`, `AvatarGroup`, `Tabs` and
-  `Pagination`. A capitalised name that is not one of these is a
+  `RadioGroup`, `NumberInput`, `Avatar`, `AvatarGroup`, `Tabs`,
+  `Pagination`, `Collapsible`, `Accordion`, `Dialog` and `Sheet`. A
+  capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
 - **Pictures** name a file, not a URL: `<Image src="./logo.png" />` and
@@ -210,6 +211,18 @@ function App() {
   naming the prop to say instead), and take `onChange` where they change
   something. `Tabs` and `Pagination` need a place where a screen genuinely
   has tabs or pages; a `Select` is the better control for a filter.
+- **Disclosure and overlays**: `<Collapsible title="Summary" open={show()}>…</Collapsible>`
+  opens to its children while the signal holds true, and `<Accordion>`
+  is one section of such a set: `value` is a number signal whose negative
+  value means every section is shut, and `index` is this section's place.
+  `<Dialog open={confirm()} title="Clear all?" ok="Clear" okVariant="danger"
+  onOk={…} onCancel={…}>…</Dialog>` presents its children over the page:
+  `title`, `description`, `width`, `ok`, `cancel`, `okVariant` (primary,
+  secondary, ghost or danger), `overlayClosable` and `closeButton`, and
+  `<Sheet open={panel()} side="right" size={280} title="Task">…</Sheet>`
+  slides a panel in from an edge. `open` names the signal the widget
+  edits — a `State` field or a `useState` — and the compiler passes its
+  pointer, so closing the dialog writes the signal the app reads.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.

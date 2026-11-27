@@ -21,15 +21,13 @@
 | Pagination | `Pagination` | `kit.pagination` |
 | Progress | `Progress` | 缺 status / indeterminate |
 | Input | `TextField` | 含 multiline |
+| Collapsible / Accordion | `Collapsible` / `Accordion` | `kit.collapsible` / `kit.accordion`：`open` 指针 + children |
+| Dialog / Sheet | `Dialog` / `Sheet` | `kit.dialog` / `kit.sheet`：`onOk`/`onCancel` 拿到 Result |
 
 ## 接下来：kit 已就绪
 
 | nsh | 映射 | 缺口 |
 |---|---|---|
-| Collapsible | `kit.collapsible` + `Section.end` | 元素包装（`open` 指针 + children） |
-| Accordion | `kit.accordion` + `Section.end` | 同上，`*?usize` 用 -1 表示都收起 |
-| Dialog | `kit.dialog` + `Result` | 元素包装（`open` 指针 + children + ok/cancel 回调） |
-| Sheet | `kit.sheet` | 同上，`side`/`size`/`title` 三个 prop |
 | Toast | `kit.toast.Toaster` | 需要在 `State` 里放一个 Toaster，并给一个推送的入口 |
 | Popover / Menu / Tooltip | `kit.overlay` | 需要「触发器 interaction」的概念，TSX 里得先有 `ref` 或 trigger 子元素 |
 | Link | `ui.button` ghost | 打开 URL 的框架入口 |

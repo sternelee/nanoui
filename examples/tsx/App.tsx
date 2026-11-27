@@ -1,4 +1,4 @@
-import { signal, View, Row, Column, Text, Button, Spacer, Badge, TextField, Checkbox, Select, RadioGroup, NumberInput, Image, Svg, Avatar, AvatarGroup } from "nanoui";
+import { signal, View, Row, Column, Text, Button, Spacer, Divider, Badge, TextField, Checkbox, Select, RadioGroup, NumberInput, Image, Svg, Avatar, AvatarGroup, Collapsible, Dialog, Sheet } from "nanoui";
 
 // A screen in TSX, compiled to Zig ahead of time: no JavaScript runs in the app.
 // A record is an interface; a signal that holds a list owns its memory; a
@@ -18,14 +18,16 @@ interface Task {
 }
 
 // The toolbar says who is on the board: their initials, overlapping, and
-// "+1" for the one past `max`.
-function Toolbar({ title, left }: { title: string; left: number }) {
+// "+1" for the one past `max`. Its Clear all is the app's: the toolbar is
+// given the function, and calls it when the button is pressed.
+function Toolbar({ title, left, onClear }: { title: string; left: number; onClear: () => void }) {
   return (
     <Row class="w-full items-center gap-2 px-4 py-3 bg-white border border-gray-200">
       <Image src="./assets/nanoui.png" width={20} height={20} radius={6} />
       <Text class="text-lg font-semibold text-gray-900">{title}</Text>
       <Spacer />
       <AvatarGroup names={["Ada", "Bob", "Cy", "Dee"]} size={22} max={3} />
+      <Button variant="ghost" onPress={onClear}>Clear all</Button>
       <Badge color="blue-600">{left} left</Badge>
     </Row>
   );
@@ -76,6 +78,11 @@ function App() {
   const priority = signal<Priority>("normal");
   const estimate = signal<f64>(15);
   const owner = signal("Ada");
+  // What a press opens: the dialog that clears the board, the summary
+  // under it, and the sheet a task's detail shows in.
+  const confirm = signal(false);
+  const summary = signal(true);
+  const detail = signal(false);
 
   // A count by hand: a while loop over the list.
   let open_count = 0;
@@ -92,9 +99,16 @@ function App() {
     draft.set("");
   }
 
+  // The dialog's OK: every task goes, and its own list is freed by `set`.
+  function clear() {
+    tasks.set([]);
+    selected.set("");
+    detail.set(false);
+  }
+
   return (
     <Column class="w-full h-full items-stretch gap-2 p-4 bg-gray-50">
-      <Toolbar title="Tasks" left={open_count} />
+      <Toolbar title="Tasks" left={open_count} onClear={() => confirm.set(true)} />
       <Row class="items-center gap-2">
         <TextField value={draft()} placeholder="New task" width={150} onSubmit={add} />
         <Button variant="primary" onPress={add}>Add</Button>
@@ -116,11 +130,26 @@ function App() {
             shown={tasks().filter((t) => filter() === "all" || (filter() === "done" ? t.done : !t.done)).filter((t) => show_done() || !t.done)}
             onToggle={(t) => tasks.update((list) => list.map((x) => x.id === t.id ? { ...x, done: !x.done } : x))}
             onRemove={(t) => tasks.update((list) => list.filter((x) => x.id !== t.id))}
-            onSelect={(chosen) => selected.set(chosen.title)}
+            onSelect={(chosen) => {
+              selected.set(chosen.title);
+              detail.set(true);
+            }}
           />}
       <Divider />
-      <Text class="font-mono text-xs text-gray-400">{tasks().length} tasks</Text>
-      <Text class="text-xs text-gray-500">{selected() === "" ? "none selected" : selected()}</Text>
+      <Collapsible title="Summary" open={summary()}>
+        <Text class="font-mono text-xs text-gray-400">{tasks().length} tasks</Text>
+        <Text class="text-xs text-gray-500">{selected() === "" ? "none selected" : selected()}</Text>
+      </Collapsible>
+      <Dialog open={confirm()} title="Clear all tasks?" description="This cannot be undone."
+              ok="Clear" cancel="Keep" okVariant="danger" overlayClosable closeButton
+              onOk={clear} onCancel={() => confirm.set(false)}>
+        <Text class="text-sm text-gray-500">{tasks().length} tasks will be removed.</Text>
+      </Dialog>
+      <Sheet open={detail()} side="right" size={280} title="Task">
+        <Text class="text-base font-semibold text-gray-900">{selected()}</Text>
+        <Text class="text-xs text-gray-500">Opened from its row: the same title, in the panel.</Text>
+        <Button variant="ghost" onPress={() => detail.set(false)}>Close</Button>
+      </Sheet>
     </Column>
   );
 }

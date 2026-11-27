@@ -3,6 +3,10 @@
 //! the one the app is on. Both are `kit` widgets bound to the signal that
 //! holds the choice: what the widget reports is written back through it, and
 //! `onChange` is given the signal's new value, after the write.
+//!
+//! Opened and closed, rather than chosen: `Collapsible`, a titled section that
+//! opens to what is in it while its signal is true, and `Accordion`, one
+//! section of a set, of which one — or none — is open.
 const std = @import("std");
 const ast = @import("ast.zig");
 const diag = @import("diag.zig");
@@ -13,6 +17,8 @@ const pickers = @import("emit_pickers.zig");
 
 const tab_props = [_][]const u8{ "items", "value", "variant", "size", "onChange" };
 const page_props = [_][]const u8{ "value", "pages", "onChange" };
+const collapse_props = [_][]const u8{ "title", "open" };
+const accordion_props = [_][]const u8{ "title", "index", "value" };
 
 const variants = [_][]const u8{ "underline", "pill", "segmented", "outline", "glass" };
 const sizes = [_][]const u8{ "xs", "sm", "md", "lg" };
@@ -33,11 +39,11 @@ pub fn tabs(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     const list = try pickers.named(e, j, "items", item_wording);
     var fields: std.ArrayList([]const u8) = .empty;
     if (j.prop("variant")) |v| {
-        const at = try nameOf(e, v, "variant", &variants, "underline, pill, segmented, outline or glass");
+        const at = try controls.nameOf(e, v, "variant", &variants, "underline, pill, segmented, outline or glass");
         try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".variant = .{s}", .{at}));
     }
     if (j.prop("size")) |v| {
-        const at = try nameOf(e, v, "size", &sizes, "xs, sm, md or lg");
+        const at = try controls.nameOf(e, v, "size", &sizes, "xs, sm, md or lg");
         try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".size = .{s}", .{at}));
     }
     // A string is matched against the tabs, a union by its tag, and a number
@@ -124,13 +130,59 @@ fn countOf(e: *emit.Emit, v: *ast.Expr) diag.Error![]const u8 {
     return std.fmt.allocPrint(e.x.a, "@intCast({s})", .{try emit.expr(e, v)});
 }
 
-/// A prop that is one of a fixed set of names, refused by name when it is
-/// not one: `variant="pill"`, and `says` lists the rest.
-fn nameOf(e: *emit.Emit, v: *ast.Expr, prop: []const u8, names: []const []const u8, says: []const u8) diag.Error![]const u8 {
-    const name = switch (v.kind) {
-        .string => |x| x,
-        else => return e.x.fail(v.line, "{s} is a name here: {s}=\"{s}\"", .{ prop, prop, names[0] }),
-    };
-    for (names) |x| if (emit.eq(name, x)) return x;
-    return e.x.fail(v.line, "'{s}' is not a {s}: {s}", .{ name, prop, says });
+/// `<Collapsible title="Details" open={show()}>…</Collapsible>`: a titled
+/// section that closes to its title and opens to what is in it, the height
+/// of what the view puts in it.
+pub fn collapsible(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try controls.unknownProps(e, j, &collapse_props, "title and open", "say title=\"Details\" instead");
+    const open = try controls.boundPointer(e, j, "open", .boolean);
+    const title = try controls.words(e, j, "title", "Details") orelse return e.x.fail(j.line, "<Collapsible> needs title=\"Details\": what it is called", .{});
+    // The section's own name is one nothing else in the view uses: a local
+    // of the app's may be called `sec` too.
+    const sec = try e.tempName("sec");
+    e.uses_kit = true;
+    try e.line("if (kit.collapsible(c, {s}, {s}, {s})) |{s}| {{", .{ try e.nextId("collapsible"), title, open.at, sec });
+    e.indent += 1;
+    try e.pushScope();
+    try e.line("defer {s}.end();", .{sec});
+    try emit_jsx_mod.children(e, j.children, .{});
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+}
+
+/// `<Accordion title="Details" index={0} value={open_section()}>…</Accordion>`:
+/// section `index` of a set, open while the signal holds `index`; a value
+/// below zero has them all closed, and clicking one opens it.
+pub fn accordion(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try controls.unknownProps(e, j, &accordion_props, "title, index and value", "say title=\"Details\" instead");
+    const open = try controls.boundPointer(e, j, "value", .number);
+    if (emit.eq(open.zig_type, "f32") or emit.eq(open.zig_type, "f64")) {
+        return e.x.fail(j.line, "'{s}' holds an {s}: an accordion's value is a whole number, signal(-1)", .{ open.name, open.zig_type });
+    }
+    const title = try controls.words(e, j, "title", "Details") orelse return e.x.fail(j.line, "<Accordion> needs title=\"Details\": what the section is called", .{});
+    const index = try controls.numberProp(e, j, "index", "0") orelse return e.x.fail(j.line, "<Accordion> needs index={{0}}: which section of the set it is", .{});
+    // The widget edits the section's number, `null` for none; the signal
+    // holds a number, and -1 is none. Both names are the frame's own, so a
+    // local of the app's called `open`, `at` or `sec` is not shadowed.
+    const at = try e.tempName("open");
+    const which = try e.tempName("at");
+    const sec = try e.tempName("sec");
+    e.uses_kit = true;
+    try e.line("{{", .{});
+    e.indent += 1;
+    try e.pushScope();
+    try e.line("var {s}: ?usize = if ({s} < 0) null else @intCast({s});", .{ at, open.read, open.read });
+    try e.line("if (kit.accordion(c, {s}, {s}, {s}, &{s})) |{s}| {{", .{ try e.nextId("accordion"), title, index, at, sec });
+    e.indent += 1;
+    try e.pushScope();
+    try e.line("defer {s}.end();", .{sec});
+    try emit_jsx_mod.children(e, j.children, .{});
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+    try e.line("{s};", .{try open.write(e.x.a, try std.fmt.allocPrint(e.x.a, "if ({s}) |{s}| @intCast({s}) else -1", .{ at, which, which }))});
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
 }

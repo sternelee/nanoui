@@ -23,6 +23,11 @@ const Handwritten = struct {
     priority: Priority = .normal,
     estimate: f64 = 15,
     owner: []const u8 = "Ada",
+    /// What a press opens: the dialog that clears the board, the summary
+    /// under it, and the sheet a task's detail shows in.
+    confirm: bool = false,
+    summary: bool = true,
+    detail: bool = false,
 
     const Task = struct { id: i32, title: []const u8, done: bool, priority: Priority, estimate: f64, owner: []const u8 };
     /// `type Filter = "all" | "open" | "done"` in the TSX.
@@ -53,6 +58,8 @@ const Handwritten = struct {
             s.gpa.free(t.owner);
         }
         s.tasks.clearRetainingCapacity();
+        s.selected = "";
+        s.detail = false;
     }
 
     fn view(s: *Handwritten, c: *ui.Context) void {
@@ -89,6 +96,7 @@ const Handwritten = struct {
         ui.text(c, "Tasks", .{ .size = 18, .weight = .semibold, .color = ui.Color.hex(0x111827) });
         ui.spacer(c);
         kit.avatarGroup(c, &.{ "Ada", "Bob", "Cy", "Dee" }, .{ .size = 22, .max = 3 });
+        if (ui.button(c, "Clear all", .{ .variant = .ghost }).clicked) s.confirm = true;
         _ = ui.badge(c, c.print("{d} left", .{open_count}), ui.Color.hex(0x2563eb));
 
         const entry = ui.div(c).row().itemsCenter().gap(8);
@@ -129,7 +137,10 @@ const Handwritten = struct {
                 const row = ui.div(c).row().wFull().itemsCenter().gap(12).px(12).py(8).bg(.white).rounded(12);
                 defer row.end();
                 if (ui.button(c, if (t.done) "Undo" else "Done", .{ .variant = .ghost }).clicked) s.tasks.items[i].done = !t.done;
-                if (ui.button(c, t.title, .{ .variant = .ghost }).clicked) s.selected = t.title;
+                if (ui.button(c, t.title, .{ .variant = .ghost }).clicked) {
+                    s.selected = t.title;
+                    s.detail = true;
+                }
                 _ = kit.avatar(c, .{ .name = t.owner, .size = 20 });
                 ui.spacer(c);
                 ui.text(c, @tagName(t.priority), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
@@ -144,8 +155,25 @@ const Handwritten = struct {
         }
 
         ui.divider(c);
-        ui.text(c, c.print("{d} tasks", .{s.tasks.items.len}), .{ .size = 12, .color = ui.Color.hex(0x9ca3af), .mono = true });
-        ui.text(c, if (s.selected.len == 0) "none selected" else s.selected, .{ .size = 12, .color = ui.Color.hex(0x6b7280) });
+        if (kit.collapsible(c, "tsx_collapsible_0", "Summary", &s.summary)) |sec| {
+            defer sec.end();
+            ui.text(c, c.print("{d} tasks", .{s.tasks.items.len}), .{ .size = 12, .color = ui.Color.hex(0x9ca3af), .mono = true });
+            ui.text(c, if (s.selected.len == 0) "none selected" else s.selected, .{ .size = 12, .color = ui.Color.hex(0x6b7280) });
+        }
+        if (kit.dialog(c, "tsx_dialog_0", &s.confirm, .{ .title = "Clear all tasks?", .description = "This cannot be undone.", .ok = "Clear", .cancel = "Keep", .ok_variant = .danger, .overlay_closable = true, .close_button = true })) |dlg| {
+            ui.text(c, c.print("{d} tasks will be removed.", .{s.tasks.items.len}), .{ .size = 14, .color = ui.Color.hex(0x6b7280) });
+            switch (dlg.end()) {
+                .ok => s.clear(),
+                .cancel => s.confirm = false,
+                .none => {},
+            }
+        }
+        if (kit.sheet(c, "tsx_sheet_0", &s.detail, .{ .side = .right, .size = 280, .title = "Task" })) |panel| {
+            defer panel.end();
+            ui.text(c, s.selected, .{ .size = 16, .weight = .semibold, .color = ui.Color.hex(0x111827) });
+            ui.text(c, "Opened from its row: the same title, in the panel.", .{ .size = 12, .color = ui.Color.hex(0x6b7280) });
+            if (ui.button(c, "Close", .{ .variant = .ghost }).clicked) s.detail = false;
+        }
     }
 };
 
@@ -404,4 +432,40 @@ test "who is on the board, and the owner a task keeps" {
     try testing.expectEqualStrings("Bob", g.tasks[0].owner);
     // The row draws its owner's initials: a second "B", beside the group's.
     try testing.expectEqual(@as(usize, 2), countText(&t, "B"));
+}
+
+test "the dialog clears the board, and a row opens its sheet" {
+    var g = generated.State.init(testing.allocator);
+    defer g.deinit();
+    var t: ui.Tester = undefined;
+    try t.init(testing.allocator, .init(&g, generated.view), .{ .width = 560, .height = 420 });
+    defer t.deinit();
+
+    try t.clickText("New task");
+    t.typeText("Buy milk");
+    t.key(.enter);
+    try testing.expectEqual(@as(usize, 1), g.tasks.len);
+
+    // A row's title opens the sheet it shows in, over the page.
+    try t.clickText("Buy milk");
+    t.settle(4); // the sheet slides in: only then is its Close where it draws
+    try testing.expect(g.detail);
+    try testing.expect(t.hasText("Opened from its row: the same title, in the panel."));
+    try t.clickText("Close");
+    t.settle(4); // and it slides out: the page takes the pointer again after that
+    try testing.expect(!g.detail);
+
+    // Clear all asks first: the dialog names what it removes, and only its
+    // own Clear empties the list.
+    try t.clickText("Clear all");
+    t.settle(2);
+    try testing.expect(g.confirm);
+    try testing.expect(t.hasText("Clear all tasks?"));
+    try testing.expect(t.hasText("1 tasks will be removed."));
+    try testing.expectEqual(@as(usize, 1), g.tasks.len);
+    try t.clickText("Clear");
+    t.settle(2);
+    try testing.expectEqual(@as(usize, 0), g.tasks.len);
+    try testing.expect(!g.confirm);
+    try testing.expect(t.hasText("No tasks yet"));
 }

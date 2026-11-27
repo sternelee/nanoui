@@ -47,6 +47,46 @@ pub fn boundSignal(e: *emit.Emit, j: *ast.Jsx, prop: []const u8, want: ?ast.Type
     return s;
 }
 
+/// The signal an element opens and closes by — `open={show()}`, or an
+/// `Accordion`'s `value={open_section()}` — as the pointer the widget takes,
+/// and as this frame reads and writes it. A `useState` local is a pointer
+/// already, so it is handed over as it is.
+pub const Pointer = struct {
+    /// The name the TSX wrote: `show`.
+    name: []const u8,
+    /// Its value now: `s.show`, or `show.*`.
+    read: []const u8,
+    /// What the widget is given: `&s.show`, or the local itself.
+    at: []const u8,
+    ty: ast.Type,
+    zig_type: []const u8,
+    /// The state field it is, while it is one.
+    signal: ?*emit.Signal = null,
+
+    /// A new value written from here: `s.show = x`, or `show.* = x`.
+    pub fn write(p: Pointer, a: std.mem.Allocator, value: []const u8) diag.Error![]const u8 {
+        if (p.signal) |s| return emit.signalWrite(a, s, value);
+        return std.fmt.allocPrint(a, "{s}.* = {s}", .{ p.name, value });
+    }
+};
+
+pub fn boundPointer(e: *emit.Emit, j: *ast.Jsx, prop: []const u8, want: ?ast.Type) diag.Error!Pointer {
+    const v = j.prop(prop) orelse return e.x.fail(j.line, "<{s}> needs {s}={{name()}}: the signal that shows it", .{ j.name, prop });
+    if (v.kind != .call or v.kind.call.callee.kind != .ident or v.kind.call.args.len != 0) {
+        return e.x.fail(v.line, "<{s}>'s {s} is the signal that shows it: {s}={{name()}}", .{ j.name, prop, prop });
+    }
+    const name = v.kind.call.callee.kind.ident;
+    if (e.signal(name)) |s| {
+        if (want) |w| if (!s.ty.eql(w)) return e.x.fail(v.line, "'{s}' holds a {s}: <{s}>'s {s} is a {s}", .{ name, typeName(s.ty), j.name, prop, typeName(w) });
+        return .{ .name = s.name, .read = try emit.signalRead(e.x.a, s), .at = try std.fmt.allocPrint(e.x.a, "&s.{s}", .{s.name}), .ty = s.ty, .zig_type = s.zig_type, .signal = s };
+    }
+    if (e.local_state.get(name)) |ls| {
+        if (want) |w| if (!ls.ty.eql(w)) return e.x.fail(v.line, "'{s}' holds a {s}: <{s}>'s {s} is a {s}", .{ name, typeName(ls.ty), j.name, prop, typeName(w) });
+        return .{ .name = name, .read = try std.fmt.allocPrint(e.x.a, "{s}.*", .{name}), .at = name, .ty = ls.ty, .zig_type = ls.zig_type };
+    }
+    return e.x.fail(v.line, "'{s}' is not a signal: <{s}>'s {s} is a signal or a local of useState", .{ name, j.name, prop });
+}
+
 pub fn typeName(ty: ast.Type) []const u8 {
     return switch (ty) {
         .number => "number",
@@ -203,6 +243,13 @@ pub fn segmented(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
 /// refusal.
 pub fn refused(e: *emit.Emit, j: *ast.Jsx, props: []const []const u8, says: []const u8, instead: []const u8, comptime empty: []const u8) diag.Error!void {
     if (j.children.len > 0) return e.x.fail(j.line, empty, .{j.name});
+    try unknownProps(e, j, props, says, instead);
+}
+
+/// The same, for an element that draws itself *around* what is written in
+/// it: a class, with the prop to say instead, and a prop it doesn't take.
+/// Its children are its own.
+pub fn unknownProps(e: *emit.Emit, j: *ast.Jsx, props: []const []const u8, says: []const u8, instead: []const u8) diag.Error!void {
     for (j.props) |p| {
         if (!emit.eq(p.name, "class") and !emit.eq(p.name, "className")) continue;
         return e.x.fail(p.line, "'{s}' on a <{s}>: {s}", .{ p.name, j.name, instead });
@@ -215,4 +262,52 @@ pub fn refused(e: *emit.Emit, j: *ast.Jsx, props: []const []const u8, says: []co
         };
         if (!known) return e.x.fail(p.line, "<{s}> takes {s}", .{ j.name, says });
     }
+}
+
+/// A prop that is one of a fixed set of names, refused by name when it is
+/// not one: `variant="pill"`, and `says` lists the rest.
+pub fn nameOf(e: *emit.Emit, v: *ast.Expr, prop: []const u8, names: []const []const u8, says: []const u8) diag.Error![]const u8 {
+    const name = switch (v.kind) {
+        .string => |x| x,
+        else => return e.x.fail(v.line, "{s} is a name here: {s}=\"{s}\"", .{ prop, prop, names[0] }),
+    };
+    for (names) |x| if (emit.eq(name, x)) return x;
+    // "a side", "an okVariant": the prop's own name, said properly.
+    const article: []const u8 = if (prop.len > 0 and std.mem.indexOfScalar(u8, "aeiou", std.ascii.toLower(prop[0])) != null) "an" else "a";
+    return e.x.fail(v.line, "'{s}' is not {s} {s}: {s}", .{ name, article, prop, says });
+}
+
+/// A prop that is words: `title="Details"`, or a string the frame holds.
+/// A sample of what to write is given for the refusal. Null when the prop
+/// is not there at all, which the element itself decides about.
+pub fn words(e: *emit.Emit, j: *ast.Jsx, prop: []const u8, sample: []const u8) diag.Error!?[]const u8 {
+    const v = j.prop(prop) orelse return null;
+    if (v.kind == .string) return try emit.expr(e, v);
+    if (emit.typeOf(e, v)) |ty| if (ty == .string) return try emit.expr(e, v);
+    return e.x.fail(v.line, "{s} is a string: {s}=\"{s}\"", .{ prop, prop, sample });
+}
+
+/// A prop that is a whole number, as the text it is written as: `index={0}`.
+/// Null when the prop is not there.
+pub fn numberProp(e: *emit.Emit, j: *ast.Jsx, prop: []const u8, sample: []const u8) diag.Error!?[]const u8 {
+    const v = j.prop(prop) orelse return null;
+    if (v.kind != .number) return e.x.fail(v.line, "{s} is a whole number: {s}={{{s}}}", .{ prop, prop, sample });
+    return try emit.expr(e, v);
+}
+
+/// A prop that is a whole number, as a field: `.width = 440`.
+pub fn numberField(e: *emit.Emit, j: *ast.Jsx, name: []const u8, zig_name: []const u8, sample: []const u8, fields: *std.ArrayList([]const u8)) diag.Error!void {
+    const n = try numberProp(e, j, name, sample) orelse return;
+    try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".{s} = {s}", .{ zig_name, n }));
+}
+
+/// A prop that is on or off: `closeButton` alone, or `closeButton={on}`.
+pub fn flagField(e: *emit.Emit, j: *ast.Jsx, name: []const u8, zig_name: []const u8, fields: *std.ArrayList([]const u8)) diag.Error!void {
+    if (!j.has(name)) return;
+    const v = j.prop(name) orelse {
+        try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".{s} = true", .{zig_name}));
+        return;
+    };
+    if (emit.typeOf(e, v)) |ty| if (ty != .boolean) return e.x.fail(v.line, "{s} is on or off: {s} alone, or {s}={{on}}", .{ name, name, name });
+    try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".{s} = {s}", .{ zig_name, try emit.expr(e, v) }));
 }

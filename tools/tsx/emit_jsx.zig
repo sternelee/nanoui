@@ -11,8 +11,9 @@ const image_emit = @import("emit_image.zig");
 const pickers = @import("emit_pickers.zig");
 const display = @import("emit_display.zig");
 const nav = @import("emit_nav.zig");
+const overlay = @import("emit_overlay.zig");
 
-const Kind = enum { view, row, column, text, button, spacer, divider, badge, progress, kbd, icon, text_field, checkbox, toggle, slider, segmented, image, svg, select, radio_group, number_input, avatar, avatar_group, tabs, pagination, custom };
+const Kind = enum { view, row, column, text, button, spacer, divider, badge, progress, kbd, icon, text_field, checkbox, toggle, slider, segmented, image, svg, select, radio_group, number_input, avatar, avatar_group, tabs, pagination, collapsible, accordion, dialog, sheet, custom };
 
 const Entry = struct { name: []const u8, kind: Kind };
 
@@ -29,7 +30,9 @@ const builtins = [_]Entry{
     .{ .name = "Select", .kind = .select },            .{ .name = "RadioGroup", .kind = .radio_group },
     .{ .name = "NumberInput", .kind = .number_input }, .{ .name = "Avatar", .kind = .avatar },
     .{ .name = "AvatarGroup", .kind = .avatar_group }, .{ .name = "Tabs", .kind = .tabs },
-    .{ .name = "Pagination", .kind = .pagination },
+    .{ .name = "Pagination", .kind = .pagination },    .{ .name = "Collapsible", .kind = .collapsible },
+    .{ .name = "Accordion", .kind = .accordion },      .{ .name = "Dialog", .kind = .dialog },
+    .{ .name = "Sheet", .kind = .sheet },
 };
 
 fn kindOf(name: []const u8) Kind {
@@ -290,8 +293,12 @@ pub fn element(e: *emit.Emit, j: *ast.Jsx, inherited: style.TextBits) diag.Error
         .avatar_group => try display.avatarGroup(e, j),
         .tabs => try nav.tabs(e, j),
         .pagination => try nav.pagination(e, j),
+        .collapsible => try nav.collapsible(e, j),
+        .accordion => try nav.accordion(e, j),
+        .dialog => try overlay.dialog(e, j),
+        .sheet => try overlay.sheet(e, j),
         .custom => {
-            if (!e.isComponent(j.name)) return e.x.fail(j.line, "no component named '{s}': a view's elements are View, Row, Column, Text, Button, Spacer, Divider, Badge, Progress, Kbd, Icon, TextField, Checkbox, Toggle, Slider, Segmented, Image, Svg, Select, RadioGroup, NumberInput, Avatar, AvatarGroup, Tabs and Pagination, or a component in this file", .{j.name});
+            if (!e.isComponent(j.name)) return e.x.fail(j.line, "no component named '{s}': a view's elements are View, Row, Column, Text, Button, Spacer, Divider, Badge, Progress, Kbd, Icon, TextField, Checkbox, Toggle, Slider, Segmented, Image, Svg, Select, RadioGroup, NumberInput, Avatar, AvatarGroup, Tabs, Pagination, Collapsible, Accordion, Dialog and Sheet, or a component in this file", .{j.name});
             try componentCall(e, j);
         },
     }
