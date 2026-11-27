@@ -7,6 +7,7 @@ const diag = @import("diag.zig");
 const emit_mod = @import("emit.zig");
 const list_emit = @import("emit_list.zig");
 const text_emit = @import("emit_text.zig");
+const toast_emit = @import("emit_toast.zig");
 
 const Emit = emit_mod.Emit;
 const Binding = emit_mod.Binding;
@@ -196,6 +197,9 @@ pub fn expr(e: *Emit, ex: *ast.Expr) diag.Error![]const u8 {
                     }
                 }
                 if (e.isComponent(name)) return e.x.fail(ex.line, "'{s}' is a component: write <{s} />", .{ name, name });
+                // `toast(…)` is the app's own: a push onto the stack a
+                // `<Toaster>` draws, in any function a view runs.
+                if (eq(name, "toast")) return toast_emit.push(e, ex);
                 return e.x.fail(ex.line, "no function '{s}' here", .{name});
             }
             if (c.callee.kind == .member) {

@@ -128,7 +128,7 @@ function App() {
   `Spacer`, `Divider`, `Badge`, `Progress`, `Kbd`, `Icon`, `Image`, `Svg`,
   `TextField`, `Checkbox`, `Toggle`, `Slider`, `Segmented`, `Select`,
   `RadioGroup`, `NumberInput`, `Avatar`, `AvatarGroup`, `Tabs`,
-  `Pagination`, `Collapsible`, `Accordion`, `Dialog` and `Sheet`. A
+  `Pagination`, `Collapsible`, `Accordion`, `Dialog`, `Sheet` and `Toaster`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -223,6 +223,15 @@ function App() {
   slides a panel in from an edge. `open` names the signal the widget
   edits — a `State` field or a `useState` — and the compiler passes its
   pointer, so closing the dialog writes the signal the app reads.
+- **Toasts**: `<Toaster corner="bottom-right" width={340} glass />` draws the
+  app's stack of them, once, last in the view; `corner` is `top-right`,
+  `bottom-right`, `bottom-left` or `top-left`. A toast is pushed from any
+  handler or helper — `toast("Added")`, `toast("Cleared", "All gone.")` or
+  `toast("Saved", "Three tasks", "success")`, the status one of `neutral`,
+  `info`, `success`, `warning`, `danger`. The stack lives in `State` as a
+  `kit.toast.Toaster`, added only to a file that uses one, and freed by
+  `deinit`; one pushed in a file with no `<Toaster>` still compiles, and is
+  simply never drawn.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -338,8 +347,13 @@ root that fills the window says `w-full h-full`.
 | `emit_jsx.zig` | elements as widgets |
 | `emit_image.zig` | pictures: an `@embedFile` per src, `ui.image` and `ui.svg` |
 | `emit_pickers.zig` | the pickers: `Select`, `RadioGroup` and `NumberInput`, and the options they share |
+| `emit_display.zig` | `Avatar` and `AvatarGroup` |
+| `emit_nav.zig` | `Tabs`, `Pagination`, `Collapsible` and `Accordion` |
+| `emit_overlay.zig` | `Dialog` and `Sheet` |
+| `emit_toast.zig` | `<Toaster>` and `toast(…)`, and the `State` field they need |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
-| `tests.zig` | the compiler's own tests; `tests_lang.zig` and `tests_pickers.zig`, features in files of their own |
+| `tests.zig` | the compiler's own tests; `tests_lang.zig`, `tests_pickers.zig`, `tests_kit.zig` and `tests_toast.zig` hold later features |
+| `ELEMENTS.md` | nsh's element set mapped to what nanoui has, and what each gap needs |
 | `TODO.md` | what is done, what is next, and what a change must leave behind |
 | `harness.zig` | what those tests share: an arena, its context, a substring check |

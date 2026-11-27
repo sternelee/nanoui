@@ -80,6 +80,8 @@ pub fn state(e: *Emit) diag.Error!void {
     try e.line("pub const State = struct {{", .{});
     e.indent += 1;
     try e.line("gpa: std.mem.Allocator,", .{});
+    // The app's toast stack, when the view can push one or draw it.
+    if (e.toasts) try e.line("toasts: kit.toast.Toaster = .{{ .gpa = undefined }},", .{});
     for (e.signals.items) |s| {
         const init = if (s.text_buffer) ".{}" else if (s.owned) try zeroOf(e, s.ty) else s.init;
         try e.line("{s}: {s} = {s},", .{ s.name, s.zig_type, init });
@@ -89,7 +91,9 @@ pub fn state(e: *Emit) diag.Error!void {
 
     try e.line("pub fn init(gpa: std.mem.Allocator) State {{", .{});
     e.indent += 1;
-    var sets = false;
+    // A toaster's allocator is set, so `s` is written to even when nothing
+    // else in the file is.
+    var sets = e.toasts;
     for (owned.items) |s| if (!try isEmptyLiteral(s.first.?)) {
         sets = true;
     };
@@ -97,6 +101,7 @@ pub fn state(e: *Emit) diag.Error!void {
         sets = true;
     };
     if (sets) try e.line("var s: State = .{{ .gpa = gpa }};", .{}) else try e.line("const s: State = .{{ .gpa = gpa }};", .{});
+    if (e.toasts) try e.line("s.toasts.gpa = gpa;", .{});
     const alloc = e.alloc;
     e.alloc = "gpa";
     e.static_ctx = true;
@@ -117,9 +122,10 @@ pub fn state(e: *Emit) diag.Error!void {
 
     try e.line("pub fn deinit(s: *State) void {{", .{});
     e.indent += 1;
-    if (owned.items.len == 0 and buffers.items.len == 0) try e.line("_ = s;", .{});
+    if (!e.toasts and owned.items.len == 0 and buffers.items.len == 0) try e.line("_ = s;", .{});
     for (owned.items) |s| try e.line("{s}(s.gpa, {s}s.{s});", .{ try e.mem.free(s.ty), if (s.ty == .name) "&" else "", s.name });
     for (buffers.items) |s| try e.line("s.{s}.deinit();", .{s.name});
+    if (e.toasts) try e.line("s.toasts.deinit();", .{});
     if (owned.items.len > 0) {
         try e.line("s.sweep();", .{});
         try e.line("s.retired.deinit(s.gpa);", .{});

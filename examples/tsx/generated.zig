@@ -25,6 +25,7 @@ const AvatarGroup = nanoui.AvatarGroup;
 const Collapsible = nanoui.Collapsible;
 const Dialog = nanoui.Dialog;
 const Sheet = nanoui.Sheet;
+const Toaster = nanoui.Toaster;
 
 /// `./assets/nanoui.png`, embedded at build time.
 const tsx_asset_0 = @embedFile("./assets/nanoui.png");
@@ -66,6 +67,7 @@ const Retired = union(enum) {
 /// own memory: `State.init` makes one, `deinit` frees it.
 pub const State = struct {
     gpa: std.mem.Allocator,
+    toasts: kit.toast.Toaster = .{ .gpa = undefined },
     tasks: []const Task = &.{},
     next_id: i32 = 1,
     draft: ui.TextBuffer = .{},
@@ -82,6 +84,7 @@ pub const State = struct {
 
     pub fn init(gpa: std.mem.Allocator) State {
         var s: State = .{ .gpa = gpa };
+        s.toasts.gpa = gpa;
         s.setOwner("Ada");
         return s;
     }
@@ -91,6 +94,7 @@ pub const State = struct {
         freeStr(s.gpa, s.selected);
         freeStr(s.gpa, s.owner);
         s.draft.deinit();
+        s.toasts.deinit();
         s.sweep();
         s.retired.deinit(s.gpa);
     }
@@ -455,6 +459,8 @@ fn App(s: *State, c: *ui.Context) void {
                 }
             }
         }
+        s.toasts.corner = .bottom_right;
+        s.toasts.view(c);
     }
 }
 
@@ -507,6 +513,7 @@ fn add12(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
             break :blk blk_l.items;
         }));
         s.next_id = (s.next_id + 1);
+        s.toasts.push(.{ .title = "Added", .message = "The task is on the board.", .status = .success });
         s.draft.set("");
     }
 }
@@ -519,6 +526,7 @@ fn clear13(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
         s.setTasks(&.{});
         s.setSelected("");
         s.detail = false;
+        s.toasts.push(.{ .title = "Cleared", .message = "Every task is gone.", .status = .warning });
     }
 }
 

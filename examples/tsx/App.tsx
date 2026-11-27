@@ -1,4 +1,4 @@
-import { signal, View, Row, Column, Text, Button, Spacer, Divider, Badge, TextField, Checkbox, Select, RadioGroup, NumberInput, Image, Svg, Avatar, AvatarGroup, Collapsible, Dialog, Sheet } from "nanoui";
+import { signal, View, Row, Column, Text, Button, Spacer, Divider, Badge, TextField, Checkbox, Select, RadioGroup, NumberInput, Image, Svg, Avatar, AvatarGroup, Collapsible, Dialog, Sheet, Toaster } from "nanoui";
 
 // A screen in TSX, compiled to Zig ahead of time: no JavaScript runs in the app.
 // A record is an interface; a signal that holds a list owns its memory; a
@@ -92,10 +92,12 @@ function App() {
     i = i + 1;
   }
 
+  // Adding a task says so in a toast, in the corner the app draws its stack.
   function add() {
     if (draft().length === 0) return;
     tasks.set([...tasks(), { id: next_id(), title: draft(), done: false, priority: priority(), estimate: estimate(), owner: owner() }]);
     next_id.update((n) => n + 1);
+    toast("Added", "The task is on the board.", "success");
     draft.set("");
   }
 
@@ -104,6 +106,7 @@ function App() {
     tasks.set([]);
     selected.set("");
     detail.set(false);
+    toast("Cleared", "Every task is gone.", "warning");
   }
 
   return (
@@ -150,6 +153,7 @@ function App() {
         <Text class="text-xs text-gray-500">Opened from its row: the same title, in the panel.</Text>
         <Button variant="ghost" onPress={() => detail.set(false)}>Close</Button>
       </Sheet>
+      <Toaster corner="bottom-right" />
     </Column>
   );
 }

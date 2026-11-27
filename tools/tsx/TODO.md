@@ -55,6 +55,13 @@ idle app runs no JavaScript, no engine and no GC.
       the signal, and a `State` field and a `useState` local are both passed
       as the pointer the widget edits. Bindings are `e.tempName`d, so an
       `Accordion` dropped beside an app's own `var i` builds.
+- [x] **Toasts** — `<Toaster corner="bottom-right" glass />` draws the stack
+      once, last; `toast("Added")`, `toast("Cleared", "All gone.")` and
+      `toast("Saved", "Three tasks", "success")` push one from any handler or
+      helper. The `kit.toast.Toaster` they need is a field of `State` only in
+      a file that uses one, created with `init`'s allocator and freed by
+      `deinit`; `scan` walks the tree first, so `State` knows before it is
+      written. A file without toasts generates the same Zig it did before.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

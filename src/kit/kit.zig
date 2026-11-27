@@ -58,7 +58,9 @@ pub const Dialog = dialog_mod.Dialog;
 pub const DialogResult = dialog_mod.Result;
 pub const sheet = dialog_mod.sheet;
 
-pub const Toaster = @import("toast.zig").Toaster;
+/// Toasts, and the corner they stack in: `toast.Toast`, `toast.Toaster`.
+pub const toast = @import("toast.zig");
+pub const Toaster = toast.Toaster;
 
 /// Picker behaviour without presentation: stable-id highlight, row keys,
 /// an input-method guard and key intents (`kit.picker.step`, `keys`).

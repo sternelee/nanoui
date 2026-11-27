@@ -14,6 +14,8 @@ const compiler = @import("tsx");
 /// Zig app keeps one, an `ArrayList` in the state's allocator.
 const Handwritten = struct {
     gpa: std.mem.Allocator,
+    /// The app's toasts, as `State.toasts` is in the generated view.
+    toasts: kit.toast.Toaster = .{ .gpa = undefined },
     tasks: std.ArrayList(Task) = .empty,
     next_id: i32 = 1,
     draft: ui.TextBuffer = .{},
@@ -35,6 +37,13 @@ const Handwritten = struct {
     /// `type Priority = "low" | "normal" | "high"`.
     const Priority = enum { low, normal, high };
 
+    /// A state with its own allocator in it, as `State.init` makes one.
+    fn init(gpa: std.mem.Allocator) Handwritten {
+        var s: Handwritten = .{ .gpa = gpa };
+        s.toasts.gpa = gpa;
+        return s;
+    }
+
     fn deinit(s: *Handwritten) void {
         for (s.tasks.items) |t| {
             s.gpa.free(t.title);
@@ -42,6 +51,7 @@ const Handwritten = struct {
         }
         s.tasks.deinit(s.gpa);
         s.draft.deinit();
+        s.toasts.deinit();
     }
 
     fn add(s: *Handwritten) !void {
@@ -49,6 +59,7 @@ const Handwritten = struct {
         const owner = try s.gpa.dupe(u8, s.owner);
         try s.tasks.append(s.gpa, .{ .id = s.next_id, .title = title, .done = false, .priority = s.priority, .estimate = s.estimate, .owner = owner });
         s.next_id += 1;
+        s.toasts.push(.{ .title = "Added", .message = "The task is on the board.", .status = .success });
         s.draft.set("");
     }
 
@@ -60,6 +71,7 @@ const Handwritten = struct {
         s.tasks.clearRetainingCapacity();
         s.selected = "";
         s.detail = false;
+        s.toasts.push(.{ .title = "Cleared", .message = "Every task is gone.", .status = .warning });
     }
 
     fn view(s: *Handwritten, c: *ui.Context) void {
@@ -174,6 +186,8 @@ const Handwritten = struct {
             ui.text(c, "Opened from its row: the same title, in the panel.", .{ .size = 12, .color = ui.Color.hex(0x6b7280) });
             if (ui.button(c, "Close", .{ .variant = .ghost }).clicked) s.detail = false;
         }
+        // The stack is drawn last in the frame: it is over everything else.
+        s.toasts.view(c);
     }
 };
 
@@ -242,7 +256,7 @@ test "the generated screen is the handwritten one" {
     try t.init(testing.allocator, .init(&g, generated.view), .{ .width = 560, .height = 420 });
     defer t.deinit();
 
-    var h: Handwritten = .{ .gpa = testing.allocator };
+    var h: Handwritten = .init(testing.allocator);
     defer h.deinit();
     var th: ui.Tester = undefined;
     try th.init(testing.allocator, .init(&h, Handwritten.view), .{ .width = 560, .height = 420 });
@@ -468,4 +482,43 @@ test "the dialog clears the board, and a row opens its sheet" {
     try testing.expectEqual(@as(usize, 0), g.tasks.len);
     try testing.expect(!g.confirm);
     try testing.expect(t.hasText("No tasks yet"));
+}
+
+test "a toast says what happened, and goes by itself" {
+    var g = generated.State.init(testing.allocator);
+    defer g.deinit();
+    var t: ui.Tester = undefined;
+    try t.init(testing.allocator, .init(&g, generated.view), .{ .width = 560, .height = 420 });
+    defer t.deinit();
+
+    // Adding a task says so, in the words the app gave it.
+    try t.clickText("New task");
+    t.typeText("Buy milk");
+    t.key(.enter);
+    try testing.expectEqual(@as(usize, 1), g.tasks.len);
+    try testing.expect(t.hasText("Added"));
+    // The message is the one the app pushed, and the field is empty again.
+    try testing.expect(t.hasText("The task is on the board."));
+    try testing.expectEqualStrings("", g.draft.text());
+    try testing.expectEqualStrings("", g.draft.text());
+
+    // The stack is drawn in the corner it was told: the bottom right of the
+    // page, not in the middle of it.
+    const at = t.findText("Added") orelse return error.ToastNotFound;
+    try testing.expect(at.x > 560 / 3);
+    try testing.expect(at.x + at.w < 560);
+    try testing.expect(at.y > 420 / 2);
+
+    // Four seconds by: it closes itself, and the words it held are freed.
+    t.advance(5);
+    try testing.expect(!t.hasText("Added"));
+
+    // The dialog's Clear says so too, with the status it was given.
+    try t.clickText("Clear all");
+    t.settle(2);
+    try t.clickText("Clear");
+    t.settle(2);
+    try testing.expectEqual(@as(usize, 0), g.tasks.len);
+    try testing.expect(t.hasText("Cleared"));
+    try testing.expect(t.hasText("Every task is gone."));
 }
