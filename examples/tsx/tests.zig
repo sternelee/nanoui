@@ -55,9 +55,10 @@ const Handwritten = struct {
 
         const bar = ui.div(c).row().wFull().itemsCenter().gap(8).px(16).py(12).bg(.white).border(ui.Color.hex(0xe5e7eb));
         defer bar.end();
+        _ = ui.image(c, .{ .key = "./assets/nanoui.png", .bytes = @embedFile("./assets/nanoui.png"), .box = .{ .w = 20, .h = 20 }, .radius = 6 });
         ui.text(c, "Tasks", .{ .size = 18, .weight = .semibold, .color = ui.Color.hex(0x111827) });
         ui.spacer(c);
-        ui.badge(c, c.print("{d} left", .{open_count}), ui.Color.hex(0x2563eb));
+        _ = ui.badge(c, c.print("{d} left", .{open_count}), ui.Color.hex(0x2563eb));
 
         const entry = ui.div(c).row().itemsCenter().gap(8);
         defer entry.end();
@@ -69,6 +70,9 @@ const Handwritten = struct {
         _ = ui.checkbox(c, "Show done", &s.show_done);
 
         if (s.tasks.items.len == 0) {
+            const empty = ui.div(c).column().wFull().itemsCenter().gap(8).py(24);
+            defer empty.end();
+            _ = ui.svg(c, .{ .key = "./assets/mark.svg", .bytes = @embedFile("./assets/mark.svg"), .size = 32, .color = ui.Color.hex(0xd1d5db) });
             ui.text(c, "No tasks yet", .{ .size = 14, .color = ui.Color.hex(0x6b7280) });
         } else {
             const list = ui.div(c).column().wFull().gap(8);

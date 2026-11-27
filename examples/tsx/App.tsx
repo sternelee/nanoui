@@ -1,4 +1,4 @@
-import { signal, View, Row, Column, Text, Button, Spacer, Badge, TextField, Checkbox, Segmented } from "nanoui";
+import { signal, View, Row, Column, Text, Button, Spacer, Badge, TextField, Checkbox, Segmented, Image, Svg } from "nanoui";
 
 // A screen in TSX, compiled to Zig ahead of time: no JavaScript runs in the app.
 // A record is an interface; a signal that holds a list owns its memory; a
@@ -16,6 +16,7 @@ interface Task {
 function Toolbar({ title, left }: { title: string; left: number }) {
   return (
     <Row class="w-full items-center gap-2 px-4 py-3 bg-white border border-gray-200">
+      <Image src="./assets/nanoui.png" width={20} height={20} radius={6} />
       <Text class="text-lg font-semibold text-gray-900">{title}</Text>
       <Spacer />
       <Badge color="blue-600">{left} left</Badge>
@@ -85,7 +86,10 @@ function App() {
         <Checkbox checked={show_done()}>Show done</Checkbox>
       </Row>
       {tasks().length === 0
-        ? <Text class="text-sm text-gray-500">No tasks yet</Text>
+        ? <Column class="w-full items-center gap-2 py-6">
+            <Svg src="./assets/mark.svg" size={32} color="gray-300" />
+            <Text class="text-sm text-gray-500">No tasks yet</Text>
+          </Column>
         : <TaskList
             shown={tasks().filter((t) => filter() === "all" || !t.done).filter((t) => show_done() || !t.done)}
             onToggle={(t) => tasks.update((list) => list.map((x) => x.id === t.id ? { ...x, done: !x.done } : x))}

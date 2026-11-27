@@ -7,8 +7,9 @@ const style = @import("style.zig");
 const diag = @import("diag.zig");
 const list_emit = @import("emit_list.zig");
 const controls = @import("emit_controls.zig");
+const image_emit = @import("emit_image.zig");
 
-const Kind = enum { view, row, column, text, button, spacer, divider, badge, progress, kbd, icon, text_field, checkbox, toggle, slider, segmented, custom };
+const Kind = enum { view, row, column, text, button, spacer, divider, badge, progress, kbd, icon, text_field, checkbox, toggle, slider, segmented, image, svg, custom };
 
 const Entry = struct { name: []const u8, kind: Kind };
 
@@ -21,6 +22,7 @@ const builtins = [_]Entry{
     .{ .name = "Icon", .kind = .icon },         .{ .name = "TextField", .kind = .text_field },
     .{ .name = "Checkbox", .kind = .checkbox }, .{ .name = "Toggle", .kind = .toggle },
     .{ .name = "Slider", .kind = .slider },     .{ .name = "Segmented", .kind = .segmented },
+    .{ .name = "Image", .kind = .image },       .{ .name = "Svg", .kind = .svg },
 };
 
 fn kindOf(name: []const u8) Kind {
@@ -272,8 +274,10 @@ pub fn element(e: *emit.Emit, j: *ast.Jsx, inherited: style.TextBits) diag.Error
         .toggle => try controls.check(e, j, "toggle"),
         .slider => try controls.slider(e, j),
         .segmented => try controls.segmented(e, j),
+        .image => try image_emit.image(e, j),
+        .svg => try image_emit.svg(e, j),
         .custom => {
-            if (!e.isComponent(j.name)) return e.x.fail(j.line, "no component named '{s}': a view's elements are View, Row, Column, Text, Button, Spacer, Divider, Badge, Progress, Kbd, Icon, TextField, Checkbox, Toggle, Slider and Segmented, or a component in this file", .{j.name});
+            if (!e.isComponent(j.name)) return e.x.fail(j.line, "no component named '{s}': a view's elements are View, Row, Column, Text, Button, Spacer, Divider, Badge, Progress, Kbd, Icon, TextField, Checkbox, Toggle, Slider, Segmented, Image and Svg, or a component in this file", .{j.name});
             try componentCall(e, j);
         },
     }

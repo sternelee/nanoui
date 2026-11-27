@@ -45,11 +45,16 @@ pub const signalCall = signals_mod.signalCall;
 pub const numberLiteral = signals_mod.numberLiteral;
 pub const isLiteral = signals_mod.isLiteral;
 const text_emit = @import("emit_text.zig");
+const image_emit = @import("emit_image.zig");
 const mem_mod = @import("emit_mem.zig");
 
 const spaces: [240]u8 = @splat(' ');
 pub const title = text_emit.title;
 pub const quote = text_emit.quote;
+/// Where the .tsx is, for the pictures it names: what a `src` is read from,
+/// and how the .tsx's directory is written from the output file's.
+pub const Where = image_emit.Where;
+pub const Asset = image_emit.Asset;
 
 pub fn eq(a: []const u8, b: []const u8) bool {
     return std.mem.eql(u8, a, b);
@@ -135,6 +140,10 @@ pub const Emit = struct {
     probe_found: std.ArrayList(Binding) = .empty,
     /// The scopes a callback is written from, while probing what it captures.
     caller_scopes: []const std.StringHashMapUnmanaged(Binding) = &.{},
+    /// The pictures the view embeds (`@embedFile`), each the first time its
+    /// `src` is written, and where in `out` their consts go.
+    assets: image_emit.Table = .{},
+    assets_at: usize = 0,
 
     pub fn line(e: *Emit, comptime fmt: []const u8, args: anytype) diag.Error!void {
         if (fmt.len > 0) try e.out.appendSlice(e.x.a, spaces[0..@min(spaces.len, e.indent * 4)]);
@@ -221,8 +230,8 @@ pub const Emit = struct {
     }
 };
 
-pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8) diag.Error![]const u8 {
-    var e: Emit = .{ .x = x, .source = source, .types = .{ .x = x, .interfaces = prog.interfaces, .unions = prog.unions } };
+pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8, where: image_emit.Where) diag.Error![]const u8 {
+    var e: Emit = .{ .x = x, .source = source, .assets = .{ .where = where }, .types = .{ .x = x, .interfaces = prog.interfaces, .unions = prog.unions } };
     e.mem = .{ .x = x, .types = &e.types };
     var names: std.ArrayList([]const u8) = .empty;
     for (prog.components) |c| {
@@ -258,6 +267,9 @@ pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8) diag.Error
     }
     if (prog.imports.len > 0) try e.line("", .{});
     try e.line("", .{});
+    // A picture's bytes are known only once the elements are written, so its
+    // consts are put here: after the imports, before the unions.
+    e.assets_at = e.out.items.len;
     try state_emit.unions(&e, prog.unions);
     try state_emit.interfaces(&e, prog.interfaces);
     try state_emit.state(&e);
@@ -278,6 +290,8 @@ pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8) diag.Error
     try e.line("{s}(s, c);", .{root});
     e.indent -= 1;
     try e.line("}}", .{});
+    const asset_consts = try e.assets.consts(&e);
+    if (asset_consts.len > 0) try e.out.insertSlice(x.a, e.assets_at, asset_consts);
     return e.out.items;
 }
 

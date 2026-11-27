@@ -125,9 +125,25 @@ function App() {
   has a value: a record literal gives each one, and `{ ...t, done: true }`
   copies `t` and sets the fields after it.
 - **Elements**: `View`, `Row`, `Column` (a `ui.div` chain), `Text`, `Button`,
-  `Spacer`, `Divider`, `Badge`, `Progress`, `Kbd`, `Icon`. A capitalised name
-  that is not one of these is a component. `key={t.id}` names an element in a
-  list (`ui.keyInt` for a number, `ui.key` for a string).
+  `Spacer`, `Divider`, `Badge`, `Progress`, `Kbd`, `Icon`, `Image`, `Svg`. A
+  capitalised name that is not one of these is a component. `key={t.id}` names
+  an element in a list (`ui.keyInt` for a number, `ui.key` for a string).
+- **Pictures** name a file, not a URL: `<Image src="./logo.png" />` and
+  `<Svg src="./mark.svg" />` are read relative to the .tsx that writes them,
+  and their bytes are put in the binary when the app is built (`@embedFile`).
+  One const per distinct src is written once, after the imports:
+  `const tsx_asset_0 = @embedFile("./logo.png");`. Nothing opens a file at run
+  time, and the path is written from the output file's directory, so
+  `nui-tsx src/App.tsx build/gen.zig` still points at `src/`. An `Image` takes
+  `width` and `height` together — a `.box` of exactly that size, where it
+  otherwise keeps its own size and proportions — and `maxWidth`, `maxHeight`
+  (the most room it takes), `radius`, `opacity` and
+  `scale` (pixels a point it was made at). An `Svg` takes `size` (a square box)
+  or `width` and `height`, and `color`, a name from the same table a
+  `<Badge color="blue-600">` takes: the document's shape is drawn in it, so a
+  mark follows the theme. A picture is not a box: `class` on an `<Image>` is
+  an error saying so, and so is a src that is missing, not a string literal,
+  absolute, or not in the tree.
 - **Controls** edit the signal they are bound to, as nanoui's widgets take
   the state's own pointer: `value={name()}` on a `TextField`, `checked={on()}`
   on a `Checkbox` or `Toggle`, `value={volume()}` on a `Slider`. The binding is
@@ -228,8 +244,8 @@ root that fills the window says `w-full h-full`.
 
 ## What is not in it yet
 
-- **More controls**: pickers (`Select`, a radio group), a text area beyond
-  `multiline`, and images.
+- **More controls**: pickers (`Select`, a radio group), and a text area beyond
+  `multiline`.
 - **Beyond lists of records**: lists of lists (`Task[][]`) and a union of
   other types than strings.
 - **Tailwind beyond the table**, and dynamic classes (`class={cond ? "a" : "b"}`).
@@ -255,6 +271,7 @@ root that fills the window says `w-full h-full`.
 | `emit_mem.zig` | a copy and a free per type a signal holds |
 | `emit_list.zig` | list and record literals, `.map` and `.filter` |
 | `emit_jsx.zig` | elements as widgets |
+| `emit_image.zig` | pictures: an `@embedFile` per src, `ui.image` and `ui.svg` |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
 | `tests.zig` | the compiler's own tests; `tests_lang.zig`, the language's later features |

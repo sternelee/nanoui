@@ -13,7 +13,15 @@ idle app runs no JavaScript, no engine and no GC.
 - [x] **The compiler itself** — lexer, tree, parser, diagnostics with lines,
       `zig build tsx` and `zig build test-tsx` in the root build.
 - [x] **Elements** — `View`, `Row`, `Column`, `Text`, `Button`, `Spacer`,
-      `Divider`, `Badge`, `Progress`, `Kbd`, `Icon`; a call on its own too.
+      `Divider`, `Badge`, `Progress`, `Kbd`, `Icon`, `Image`, `Svg`; a call on
+      its own too.
+- [x] **Pictures** — `<Image src="./logo.png" />` and `<Svg src="./mark.svg" />`:
+      a file beside the .tsx, embedded when the app is built (`@embedFile`,
+      one const per distinct src, written after the imports) and named
+      relative to the output file's directory, so nothing is opened at run
+      time. `width` and `height` together are a box of that size, and
+      `maxWidth`, `maxHeight`, `radius`, `opacity` and `scale` are the rest;
+      an `Svg` takes `size` and a theme colour.
 - [x] **Classes** — the documented Tailwind subset as `Div` calls and
       `TextStyle`, with a class outside it refused by name.
 - [x] **State** — `signal(…)` as `State` fields; strings, lists and records
@@ -62,13 +70,14 @@ idle app runs no JavaScript, no engine and no GC.
 
 In the order that keeps the biggest screens unblocked.
 
-### 1. Images
+### 1. The rest of the pictures
 
-There is no `Image` yet, and a view without pictures is a view without
-much. `ui.image` (`src/ui/widgets.zig`) takes decoded bytes; `ui.svg` and
-`ui.texture` are the other two. The loader is the question: a file at
-build time (`@embedFile`, the natural fit for an ahead-of-time compiler) or
-one read at run time by the app.
+`Image` and `Svg` are in; what `ui.image` can also do is not. `ui.texture`
+has no element, so a video frame or a surface the app already holds cannot
+be shown (a `src` is a file embedded at build time, and a frame is not a
+file). `part` — a picture that covers its box and is cut to fit — and a
+per-picture `tint`, a monochrome mark in one colour, are props of
+`ImageOptions` with no TSX spelling yet.
 
 ### 2. Pickers
 
@@ -106,8 +115,9 @@ compiler — `{items.map(…)}` could become a `ui.list` when the list is long.
 - **600 lines per file**, every file, checked by `zig build lines`. `emit.zig`
   has been split as it grew (`emit_expr.zig` for values and their types,
   `emit_stmt.zig` for statements, `emit_controls.zig` for the widgets that
-  edit a signal, `emit_props.zig` for components and callbacks); a change
-  that pushes a file over splits it by responsibility instead of growing it.
+  edit a signal, `emit_props.zig` for components and callbacks, `emit_image.zig`
+  for pictures); a change that pushes a file over splits it by
+  responsibility instead of growing it.
 - **`zig fmt`**, and the generated file must be fmt-clean: the generator's
   own output is inspected by `zig build tsx`'s last step.
 - **The generated file is checked in**, and a test fails when it no longer

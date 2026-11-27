@@ -14,6 +14,13 @@ const Badge = nanoui.Badge;
 const TextField = nanoui.TextField;
 const Checkbox = nanoui.Checkbox;
 const Segmented = nanoui.Segmented;
+const Image = nanoui.Image;
+const Svg = nanoui.Svg;
+
+/// `./assets/nanoui.png`, embedded at build time.
+const tsx_asset_0 = @embedFile("./assets/nanoui.png");
+/// `./assets/mark.svg`, embedded at build time.
+const tsx_asset_1 = @embedFile("./assets/mark.svg");
 
 /// `Filter`, as the TSX declares it: one of all or open.
 pub const Filter = enum {
@@ -206,6 +213,7 @@ fn Toolbar(s: *State, c: *ui.Context, p: Toolbar_Props) void {
     {
         const d1 = ui.div(c).row().wFull().itemsCenter().gap(8).px(16).py(12).bg(ui.Color.hex(0xffffff)).border(ui.Color.hex(0xe5e7eb));
         defer d1.end();
+        _ = ui.image(c, .{ .key = "./assets/nanoui.png", .bytes = tsx_asset_0, .box = .{ .w = 20, .h = 20 }, .radius = 6 });
         ui.text(c, tsxStr(c, p.title), .{ .size = 18, .weight = .semibold, .color = ui.Color.hex(0x111827) });
         ui.spacer(c);
         ui.badge(c, tsxFmt(c, "{} left", .{p.left}), ui.Color.hex(0x2563eb));
@@ -309,7 +317,12 @@ fn App(s: *State, c: *ui.Context) void {
             }
         }
         if (@as(i32, @intCast(s.tasks.len)) == 0) {
-            ui.text(c, tsxStr(c, "No tasks yet"), .{ .size = 14, .color = ui.Color.hex(0x6b7280) });
+            {
+                const d17 = ui.div(c).column().wFull().itemsCenter().gap(8).py(24);
+                defer d17.end();
+                _ = ui.svg(c, .{ .key = "./assets/mark.svg", .bytes = tsx_asset_1, .size = 32, .color = ui.Color.hex(0xd1d5db) });
+                ui.text(c, tsxStr(c, "No tasks yet"), .{ .size = 14, .color = ui.Color.hex(0x6b7280) });
+            }
         } else {
             TaskList(s, c, .{ .shown = (blk: {
                 var blk_l: std.ArrayList(Task) = .empty;
@@ -323,7 +336,7 @@ fn App(s: *State, c: *ui.Context) void {
                     if (s.show_done or !(t.done)) blk_l.append(c.alloc(), t) catch {};
                 }
                 break :blk blk_l.items;
-            }), .onToggle = .{ .f = cb17 }, .onRemove = .{ .f = cb18 }, .onSelect = .{ .f = cb19 } });
+            }), .onToggle = .{ .f = cb18 }, .onRemove = .{ .f = cb19 }, .onSelect = .{ .f = cb20 } });
         }
         ui.divider(c);
         ui.text(c, tsxStr(c, tsxFmt(c, "{} tasks", .{@as(i32, @intCast(s.tasks.len))})), .{ .size = 12, .color = ui.Color.hex(0x9ca3af), .mono = true });
@@ -384,7 +397,7 @@ fn add11(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
     }
 }
 
-fn cb17(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb18(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
@@ -401,7 +414,7 @@ fn cb17(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     }));
 }
 
-fn cb18(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb19(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
@@ -414,7 +427,7 @@ fn cb18(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     }));
 }
 
-fn cb19(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb20(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;

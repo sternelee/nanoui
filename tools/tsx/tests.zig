@@ -383,3 +383,142 @@ test "props: missing, unknown and mistyped are refused by name" {
     try testing.expectError(error.Syntax, compiler.compile(&x, "import { View, Text } from \"nanoui\";\nfunction Row({ onGo }: { onGo: () => number }) { return <Text>x</Text>; }\nfunction App() { return <Row />; }", "test.tsx"));
     try testing.expect(has(x.msg, "returns nothing"));
 }
+
+const pictures_src =
+    \\import { View, Image, Svg } from "nanoui";
+    \\function App() {
+    \\  return (
+    \\    <View>
+    \\      <Image src="./logo.png" width={120} height={120} radius={12} opacity={0.9} />
+    \\      <Image key={1} src="./logo.png" maxWidth={320} maxHeight={200} scale={1} />
+    \\      <Svg src="./mark.svg" size={16} color="blue-600" />
+    \\    </View>
+    \\  );
+    \\}
+;
+
+test "a picture is an @embedFile const, written once per src" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const out = try compiler.compile(&x, pictures_src, "test.tsx");
+    try testing.expect(has(out, "/// `./logo.png`, embedded at build time.\nconst tsx_asset_0 = @embedFile(\"./logo.png\");"));
+    try testing.expect(has(out, "/// `./mark.svg`, embedded at build time.\nconst tsx_asset_1 = @embedFile(\"./mark.svg\");"));
+    // The consts go after the imports and before the types they are used in.
+    const at = std.mem.indexOf(u8, out, "const tsx_asset_0").?;
+    try testing.expect(at > std.mem.indexOf(u8, out, "const motion = ui.motion;").?);
+    try testing.expect(at < std.mem.indexOf(u8, out, "pub const State = struct {").?);
+    // The same src twice is one const, read by both elements.
+    try testing.expectEqual(@as(usize, 2), std.mem.count(u8, out, ".bytes = tsx_asset_0"));
+    try testing.expect(!has(out, "tsx_asset_2"));
+    // `key` names the element in a list, as on every other element.
+    try testing.expect(has(out, "ui.keyInt(c, @intCast(1));"));
+}
+
+test "a picture's path is written from the generated file, not the .tsx" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    // The generated file sits in `out/`, so the .tsx's own directory is
+    // `out/`: the `./` in a src is that prefix, written once.
+    const out = try compiler.compileWhere(&x, pictures_src, "test.tsx", .{ .prefix = "out/" });
+    try testing.expect(has(out, "const tsx_asset_0 = @embedFile(\"out/logo.png\");"));
+    try testing.expect(has(out, "const tsx_asset_1 = @embedFile(\"out/mark.svg\");"));
+    // A src without one joins the prefix as it is.
+    var y = case.ctx();
+    const plain = try compiler.compileWhere(&y, "import { Image } from \"nanoui\";\nfunction App() {\n  return <Image src=\"assets/a.png\" />;\n}", "test.tsx", .{ .prefix = "out/" });
+    try testing.expect(has(plain, "const tsx_asset_0 = @embedFile(\"out/assets/a.png\");"));
+    // The key stays the path the author wrote: it is the cache's name.
+    try testing.expect(has(plain, ".key = \"assets/a.png\""));
+}
+
+test "an Image's size is a box of its own, or the most room it takes" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const out = try compiler.compile(&x, pictures_src, "test.tsx");
+    try testing.expect(has(out, "_ = ui.image(c, .{ .key = \"./logo.png\", .bytes = tsx_asset_0, .box = .{ .w = 120, .h = 120 }, .radius = 12, .opacity = 0.9 });"));
+    try testing.expect(has(out, "_ = ui.image(c, .{ .key = \"./logo.png\", .bytes = tsx_asset_0, .max_width = 320, .max_height = 200, .scale = 1 });"));
+}
+
+test "an Svg is a document at a size, its shape in a colour" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const out = try compiler.compile(&x, pictures_src, "test.tsx");
+    try testing.expect(has(out, "_ = ui.svg(c, .{ .key = \"./mark.svg\", .bytes = tsx_asset_1, .size = 16, .color = ui.Color.hex(0x2563eb) });"));
+}
+
+test "a picture's src is required, a literal, and relative to the .tsx" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { signal, Image } from \"nanoui\";\n";
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  return <Image />;\n}", "test.tsx"));
+    try testing.expect(has(x.msg, "<Image> needs src=\"./picture.png\": the file it shows"));
+    try testing.expectEqual(@as(u32, 3), x.line);
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  const name = signal(\"\");\n  return <Image src={name()} />;\n}", "test.tsx"));
+    try testing.expect(has(x.msg, "'src' is a string literal: a picture is embedded when the app is built"));
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  return <Image src=\"/etc/passwd\" />;\n}", "test.tsx"));
+    try testing.expect(has(x.msg, "a src is relative to the .tsx file"));
+}
+
+test "a src that isn't there fails at its line, naming the file" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const src = "import { Image } from \"nanoui\";\nfunction App() {\n  return <Image src=\"./no-such-picture.png\" />;\n}";
+    try testing.expectError(error.Syntax, compiler.compileWhere(&x, src, "test.tsx", .{ .dir = ".", .io = testing.io }));
+    try testing.expect(has(x.msg, "'./no-such-picture.png' can't be read: FileNotFound (relative to .)"));
+    try testing.expectEqual(@as(u32, 3), x.line);
+}
+
+test "a picture has no box: a class on an Image says what to use" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { Image } from \"nanoui\";\n";
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  return <Image src=\"./a.png\" class=\"p-4\" />;\n}", "test.tsx"));
+    try testing.expect(has(x.msg, "'class' on an <Image>: a picture has no box here, so say radius={12} or opacity={0.8}"));
+    try testing.expectEqual(@as(u32, 3), x.line);
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  return <Image src=\"./a.png\" className=\"p-4\" />;\n}", "test.tsx"));
+    try testing.expect(has(x.msg, "'className' on an <Image>"));
+}
+
+test "an Image's width and height go together, or it keeps its own size" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { Image } from \"nanoui\";\n";
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  return <Image src=\"./a.png\" width={120} />;\n}", "test.tsx"));
+    try testing.expect(has(x.msg, "an <Image>'s width and height go together, or it keeps its own size"));
+    try testing.expectEqual(@as(u32, 3), x.line);
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  return <Image src=\"./a.png\" height={120} />;\n}", "test.tsx"));
+    try testing.expect(has(x.msg, "go together"));
+}
+
+test "a prop a picture doesn't take is refused, and so is a colour's name" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { Image, Svg } from \"nanoui\";\n";
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  return <Image src=\"./a.png\" widht={120} />;\n}", "test.tsx"));
+    try testing.expect(has(x.msg, "<Image> takes src, width, height, maxWidth, maxHeight, radius, opacity and scale"));
+    try testing.expectEqual(@as(u32, 3), x.line);
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  return <Svg src=\"./m.svg\" widht={12} />;\n}", "test.tsx"));
+    try testing.expect(has(x.msg, "<Svg> takes src, size, width, height and color"));
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  return <Svg src=\"./m.svg\" color=\"blurple-500\" />;\n}", "test.tsx"));
+    try testing.expect(has(x.msg, "'blurple-500' is not a colour"));
+}
+
+test "a picture is empty: it draws its file" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { Image, Svg } from \"nanoui\";\n";
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  return <Image src=\"./a.png\">hello</Image>;\n}", "test.tsx"));
+    try testing.expect(has(x.msg, "an <Image> is empty: it draws its picture"));
+    try testing.expectEqual(@as(u32, 3), x.line);
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  return <Svg src=\"./m.svg\">hello</Svg>;\n}", "test.tsx"));
+    try testing.expect(has(x.msg, "an <Svg> is empty: it draws its picture"));
+}
