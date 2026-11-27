@@ -19,6 +19,8 @@ const RadioGroup = nanoui.RadioGroup;
 const NumberInput = nanoui.NumberInput;
 const Image = nanoui.Image;
 const Svg = nanoui.Svg;
+const Avatar = nanoui.Avatar;
+const AvatarGroup = nanoui.AvatarGroup;
 
 /// `./assets/nanoui.png`, embedded at build time.
 const tsx_asset_0 = @embedFile("./assets/nanoui.png");
@@ -46,6 +48,7 @@ pub const Task = struct {
     done: bool,
     priority: Priority,
     estimate: f64,
+    owner: []const u8,
 };
 
 /// What a setter replaced, freed by `sweep` at the next frame's start:
@@ -67,16 +70,19 @@ pub const State = struct {
     selected: []const u8 = "",
     priority: Priority = .normal,
     estimate: f64 = 15,
+    owner: []const u8 = "",
     retired: std.ArrayList(Retired) = .empty,
 
     pub fn init(gpa: std.mem.Allocator) State {
-        const s: State = .{ .gpa = gpa };
+        var s: State = .{ .gpa = gpa };
+        s.setOwner("Ada");
         return s;
     }
 
     pub fn deinit(s: *State) void {
         freeTaskList(s.gpa, s.tasks);
         freeStr(s.gpa, s.selected);
+        freeStr(s.gpa, s.owner);
         s.draft.deinit();
         s.sweep();
         s.retired.deinit(s.gpa);
@@ -115,6 +121,14 @@ pub const State = struct {
         s.retire(.{ .str = s.selected });
         s.selected = copy;
     }
+
+    /// `.owner.set(…)`: the new value is copied into the state's memory,
+    /// and the one it replaces is retired.
+    pub fn setOwner(s: *State, v: []const u8) void {
+        const copy = dupeStr(s.gpa, v) catch return;
+        s.retire(.{ .str = s.owner });
+        s.owner = copy;
+    }
 };
 
 fn dupeStr(a: std.mem.Allocator, v: []const u8) std.mem.Allocator.Error![]const u8 {
@@ -131,10 +145,12 @@ fn dupeTask(a: std.mem.Allocator, v: Task) std.mem.Allocator.Error!Task {
         .done = v.done,
         .priority = v.priority,
         .estimate = v.estimate,
+        .owner = try dupeStr(a, v.owner),
     };
 }
 fn freeTask(a: std.mem.Allocator, v: *const Task) void {
     freeStr(a, v.title);
+    freeStr(a, v.owner);
 }
 
 fn dupeTaskList(a: std.mem.Allocator, v: []const Task) std.mem.Allocator.Error![]const Task {
@@ -233,6 +249,7 @@ fn Toolbar(s: *State, c: *ui.Context, p: Toolbar_Props) void {
         _ = ui.image(c, .{ .key = "./assets/nanoui.png", .bytes = tsx_asset_0, .box = .{ .w = 20, .h = 20 }, .radius = 6 });
         ui.text(c, tsxStr(c, p.title), .{ .size = 18, .weight = .semibold, .color = ui.Color.hex(0x111827) });
         ui.spacer(c);
+        kit.avatarGroup(c, &.{ "Ada", "Bob", "Cy", "Dee" }, .{ .size = 22, .max = 3 });
         ui.badge(c, tsxFmt(c, "{} left", .{p.left}), ui.Color.hex(0x2563eb));
     }
 }
@@ -255,6 +272,7 @@ fn TaskRow(s: *State, c: *ui.Context, p: TaskRow_Props) void {
                 return p.onSelect.call(s, c, p.task);
             }
         }
+        _ = kit.avatar(c, .{ .name = p.task.owner, .size = 20 });
         ui.spacer(c);
         ui.text(c, tsxStr(c, p.task.priority), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
         ui.text(c, tsxStr(c, tsxFmt(c, "{} min", .{p.task.estimate})), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
@@ -354,6 +372,21 @@ fn App(s: *State, c: *ui.Context) void {
                 }
             }
             {
+                const opts: []const []const u8 = &.{ "Ada", "Bob", "Cy" };
+                var chosen: ?usize = null;
+                for (opts, 0..) |o, at| {
+                    if (std.mem.eql(u8, s.owner, o)) {
+                        chosen = at;
+                        break;
+                    }
+                }
+                if (kit.select(c, "tsx_select_1", opts, &chosen, .{ .width = 90 })) {
+                    if (chosen) |at| {
+                        s.setOwner(opts[at]);
+                    }
+                }
+            }
+            {
                 _ = ui.checkbox(c, "Show done", &s.show_done);
             }
         }
@@ -430,7 +463,7 @@ fn add11(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
         s.setTasks((blk: {
             var blk_l: std.ArrayList(Task) = .empty;
             blk_l.appendSlice(c.alloc(), s.tasks) catch {};
-            blk_l.append(c.alloc(), Task{ .id = s.next_id, .title = s.draft.text(), .done = false, .priority = s.priority, .estimate = s.estimate }) catch {};
+            blk_l.append(c.alloc(), Task{ .id = s.next_id, .title = s.draft.text(), .done = false, .priority = s.priority, .estimate = s.estimate, .owner = s.owner }) catch {};
             break :blk blk_l.items;
         }));
         s.next_id = (s.next_id + 1);

@@ -127,7 +127,8 @@ function App() {
 - **Elements**: `View`, `Row`, `Column` (a `ui.div` chain), `Text`, `Button`,
   `Spacer`, `Divider`, `Badge`, `Progress`, `Kbd`, `Icon`, `Image`, `Svg`,
   `TextField`, `Checkbox`, `Toggle`, `Slider`, `Segmented`, `Select`,
-  `RadioGroup`, `NumberInput`. A capitalised name that is not one of these is a
+  `RadioGroup`, `NumberInput`, `Avatar`, `AvatarGroup`, `Tabs` and
+  `Pagination`. A capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
 - **Pictures** name a file, not a URL: `<Image src="./logo.png" />` and
@@ -196,6 +197,19 @@ function App() {
   empty, a spread, or not strings. The
   widgets are `kit`'s, so a file with a picker names it in the preamble —
   `const kit = nanoui.kit;` — and a file without one is unchanged.
+- **People and pages**: `<Avatar name="Ada" />` shows a person's initials, or
+  their picture when `src` names one (embedded like any other), with `size`
+  and a `ring` colour; `<AvatarGroup names={["Ada", "Bob"]} size={24} max={3} />`
+  a row of them that shows the first few. `<Tabs items={["All", "Open"]}
+  value={filter()} variant="pill" size="sm" />` binds like a picker — a
+  number signal is the index, a string or a union is matched against `items`
+  and written back — and takes `variant` (underline, pill, segmented, outline
+  or glass) and `size`. `<Pagination value={page()} pages={8} />` holds a
+  page counted from zero in a number signal and casts `pages` in. All four
+  cost one `kit` call, draw themselves (so `class` and children are refused,
+  naming the prop to say instead), and take `onChange` where they change
+  something. `Tabs` and `Pagination` need a place where a screen genuinely
+  has tabs or pages; a `Select` is the better control for a filter.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.

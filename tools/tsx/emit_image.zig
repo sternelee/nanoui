@@ -118,12 +118,17 @@ pub fn svg(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     try e.line("_ = ui.svg(c, {s});", .{try emit_jsx_mod.structLiteral(e.x.a, fields.items)});
 }
 
-/// The `src` of a picture: a string, relative to the .tsx file it is in. The
-/// bytes are found at build time, so it can't be a value of this frame.
 const Source = struct { text: []const u8, line: u32 };
 
 fn source(e: *emit.Emit, j: *ast.Jsx) diag.Error!Source {
     const v = j.prop("src") orelse return e.x.fail(j.line, "<{s}> needs src=\"./picture.png\": the file it shows", .{j.name});
+    return literal(e, v);
+}
+
+/// A `src` that is there: a string literal, relative to the .tsx file it is
+/// written in. An `Avatar`'s picture is optional, so it reads its own prop
+/// and comes here with the value.
+pub fn literal(e: *emit.Emit, v: *ast.Expr) diag.Error!Source {
     const text = switch (v.kind) {
         .string => |s| s,
         else => return e.x.fail(v.line, "'src' is a string literal: a picture is embedded when the app is built", .{}),

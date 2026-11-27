@@ -35,15 +35,23 @@ const number_props = [_][]const u8{ "value", "min", "max", "step", "decimals", "
 
 /// The options of a picker: `options={["a", "b"]}`, each a string literal, as
 /// the Zig list the widget draws. `Segmented` reads its options from here too.
+/// The choices of a picker: `options={["a", "b"]}`, each a string literal,
+/// as the Zig list the widget draws. `Segmented` reads its options from here
+/// too; a `Tabs`'s choices are `items`, an `AvatarGroup`'s `names`, so the
+/// prop is named.
 pub fn options(e: *emit.Emit, j: *ast.Jsx, comptime w: Wording) diag.Error![]const u8 {
-    const prop = j.prop("options") orelse return e.x.fail(j.line, "<{s}> needs options={{[\"a\", \"b\"]}}", .{j.name});
-    if (prop.kind != .array) return e.x.fail(prop.line, w.not_array, .{j.name});
-    if (prop.kind.array.len == 0) return e.x.fail(prop.line, w.empty, .{j.name});
+    return named(e, j, "options", w);
+}
+
+pub fn named(e: *emit.Emit, j: *ast.Jsx, prop: []const u8, comptime w: Wording) diag.Error![]const u8 {
+    const value = j.prop(prop) orelse return e.x.fail(j.line, "<{s}> needs {s}={{[\"a\", \"b\"]}}", .{ j.name, prop });
+    if (value.kind != .array) return e.x.fail(value.line, w.not_array, .{j.name});
+    if (value.kind.array.len == 0) return e.x.fail(value.line, w.empty, .{j.name});
     var list: std.ArrayList(u8) = .empty;
-    for (prop.kind.array, 0..) |item, i| {
+    for (value.kind.array, 0..) |item, i| {
         const ex = switch (item) {
             .expr => |ex| ex,
-            .spread => return e.x.fail(prop.line, w.spread, .{j.name}),
+            .spread => return e.x.fail(value.line, w.spread, .{j.name}),
         };
         if (ex.kind != .string) return e.x.fail(ex.line, w.not_string, .{j.name});
         if (i > 0) try list.appendSlice(e.x.a, ", ");
@@ -68,7 +76,7 @@ pub fn radioGroup(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
 /// `<NumberInput value={estimate()} min={5} max={120} step={5} />`: a number
 /// the widget edits through the signal's own pointer.
 pub fn numberInput(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
-    try refused(e, j, &number_props, "value, min, max, step, decimals, width and onChange", "say width={110} instead");
+    try controls.refused(e, j, &number_props, "value, min, max, step, decimals, width and onChange", "say width={110} instead", draws_options);
     const s = try controls.boundSignal(e, j, "value", null);
     // The widget adds and subtracts in the signal's own `f64`.
     if (!emit.eq(s.zig_type, "f64")) return e.x.fail(j.line, "'{s}' holds an {s}: a <NumberInput> edits an f64, so say signal<f64>(0)", .{ s.name, s.zig_type });
@@ -114,7 +122,7 @@ fn picker(e: *emit.Emit, j: *ast.Jsx, comptime shape: Shape) diag.Error!void {
         .select => "say width={140} instead",
         .radio => "it draws its own rows: say horizontal to put them on one line",
     };
-    try refused(e, j, props, says, instead);
+    try controls.refused(e, j, props, says, instead, draws_options);
     const s = try controls.boundSignal(e, j, "value", null);
     const list = try options(e, j, picker_wording);
     const what = try choiceOf(e, j, s);
@@ -210,20 +218,5 @@ fn written(e: *emit.Emit, s: *emit.Signal, what: Choice, at: []const u8) diag.Er
     return emit.signalWrite(e.x.a, s, value);
 }
 
-/// A picker takes its size as a prop, not a class, and draws its options, so
-/// it has no children; a prop it doesn't take is a typo, refused by name.
-fn refused(e: *emit.Emit, j: *ast.Jsx, props: []const []const u8, says: []const u8, instead: []const u8) diag.Error!void {
-    if (j.children.len > 0) return e.x.fail(j.line, "a <{s}> is empty: it draws its options", .{j.name});
-    for (j.props) |p| {
-        if (!emit.eq(p.name, "class") and !emit.eq(p.name, "className")) continue;
-        return e.x.fail(p.line, "'{s}' on a <{s}>: {s}", .{ p.name, j.name, instead });
-    }
-    for (j.props) |p| {
-        if (emit.eq(p.name, "key")) continue;
-        var known = false;
-        for (props) |k| if (emit.eq(k, p.name)) {
-            known = true;
-        };
-        if (!known) return e.x.fail(p.line, "<{s}> takes {s}", .{ j.name, says });
-    }
-}
+/// What a picker says about a child: it draws its options.
+const draws_options = "a <{s}> is empty: it draws its options";

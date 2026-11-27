@@ -22,28 +22,36 @@ const Handwritten = struct {
     selected: []const u8 = "",
     priority: Priority = .normal,
     estimate: f64 = 15,
+    owner: []const u8 = "Ada",
 
-    const Task = struct { id: i32, title: []const u8, done: bool, priority: Priority, estimate: f64 };
+    const Task = struct { id: i32, title: []const u8, done: bool, priority: Priority, estimate: f64, owner: []const u8 };
     /// `type Filter = "all" | "open" | "done"` in the TSX.
     const Filter = enum { all, open, done };
     /// `type Priority = "low" | "normal" | "high"`.
     const Priority = enum { low, normal, high };
 
     fn deinit(s: *Handwritten) void {
-        for (s.tasks.items) |t| s.gpa.free(t.title);
+        for (s.tasks.items) |t| {
+            s.gpa.free(t.title);
+            s.gpa.free(t.owner);
+        }
         s.tasks.deinit(s.gpa);
         s.draft.deinit();
     }
 
     fn add(s: *Handwritten) !void {
         const title = try s.gpa.dupe(u8, s.draft.text());
-        try s.tasks.append(s.gpa, .{ .id = s.next_id, .title = title, .done = false, .priority = s.priority, .estimate = s.estimate });
+        const owner = try s.gpa.dupe(u8, s.owner);
+        try s.tasks.append(s.gpa, .{ .id = s.next_id, .title = title, .done = false, .priority = s.priority, .estimate = s.estimate, .owner = owner });
         s.next_id += 1;
         s.draft.set("");
     }
 
     fn clear(s: *Handwritten) void {
-        for (s.tasks.items) |t| s.gpa.free(t.title);
+        for (s.tasks.items) |t| {
+            s.gpa.free(t.title);
+            s.gpa.free(t.owner);
+        }
         s.tasks.clearRetainingCapacity();
     }
 
@@ -63,6 +71,14 @@ const Handwritten = struct {
                 break;
             }
         }
+        // And the owner's: a string, matched against the names it offers.
+        var owner_at: ?usize = null;
+        for ([_][]const u8{ "Ada", "Bob", "Cy" }, 0..) |o, at| {
+            if (std.mem.eql(u8, s.owner, o)) {
+                owner_at = at;
+                break;
+            }
+        }
 
         const root = ui.div(c).column().wFull().hFull().itemsStretch().gap(8).p(16).bg(ui.Color.hex(0xf9fafb));
         defer root.end();
@@ -72,6 +88,7 @@ const Handwritten = struct {
         _ = ui.image(c, .{ .key = "./assets/nanoui.png", .bytes = @embedFile("./assets/nanoui.png"), .box = .{ .w = 20, .h = 20 }, .radius = 6 });
         ui.text(c, "Tasks", .{ .size = 18, .weight = .semibold, .color = ui.Color.hex(0x111827) });
         ui.spacer(c);
+        kit.avatarGroup(c, &.{ "Ada", "Bob", "Cy", "Dee" }, .{ .size = 22, .max = 3 });
         _ = ui.badge(c, c.print("{d} left", .{open_count}), ui.Color.hex(0x2563eb));
 
         const entry = ui.div(c).row().itemsCenter().gap(8);
@@ -87,6 +104,10 @@ const Handwritten = struct {
         defer filters.end();
         if (kit.select(c, "tsx_select_0", &.{ "all", "open", "done" }, &filter_at, .{ .width = 130 })) {
             if (filter_at) |at| s.filter = @fromBackingInt(@intCast(at));
+        }
+        const owners = [_][]const u8{ "Ada", "Bob", "Cy" };
+        if (kit.select(c, "tsx_select_1", &owners, &owner_at, .{ .width = 90 })) {
+            if (owner_at) |at| s.owner = owners[at];
         }
         _ = ui.checkbox(c, "Show done", &s.show_done);
 
@@ -109,6 +130,7 @@ const Handwritten = struct {
                 defer row.end();
                 if (ui.button(c, if (t.done) "Undo" else "Done", .{ .variant = .ghost }).clicked) s.tasks.items[i].done = !t.done;
                 if (ui.button(c, t.title, .{ .variant = .ghost }).clicked) s.selected = t.title;
+                _ = kit.avatar(c, .{ .name = t.owner, .size = 20 });
                 ui.spacer(c);
                 ui.text(c, @tagName(t.priority), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
                 ui.text(c, c.print("{} min", .{t.estimate}), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
@@ -172,6 +194,19 @@ fn clickLast(t: *ui.Tester, s: []const u8) void {
     if (found) |r| t.click(r.x + r.w / 2, r.y + r.h / 2);
 }
 
+/// How many texts in the frame say exactly `s`: an avatar's initials are a
+/// letter or two that nothing else on the screen spells.
+fn countText(t: *ui.Tester, s: []const u8) usize {
+    var n: usize = 0;
+    for (t.ctx.nodes.items) |node| switch (node.content) {
+        .text => |tx| if (std.mem.eql(u8, tx.str, s)) {
+            n += 1;
+        },
+        else => {},
+    };
+    return n;
+}
+
 test "the generated screen is the handwritten one" {
     var g = generated.State.init(testing.allocator);
     defer g.deinit();
@@ -186,7 +221,7 @@ test "the generated screen is the handwritten one" {
     defer th.deinit();
 
     try testing.expectEqual(th.ctx.nodes.items.len, t.ctx.nodes.items.len);
-    for ([_][]const u8{ "Tasks", "0 left", "New task", "Add", "low", "normal", "high", "15", "all", "Show done", "No tasks yet", "0 tasks", "none selected" }) |text| {
+    for ([_][]const u8{ "Tasks", "0 left", "New task", "Add", "low", "normal", "high", "15", "all", "Ada", "Show done", "No tasks yet", "0 tasks", "none selected", "A", "B", "C", "+1" }) |text| {
         try testing.expect(t.hasText(text));
         try testing.expect(th.hasText(text));
     }
@@ -337,4 +372,36 @@ test "the pickers: a dropdown filter, a radio priority, and the estimate's plus"
     t.settle(1);
     try testing.expectEqual(generated.Filter.done, g.filter);
     try testing.expect(t.hasText("Buy milk"));
+}
+
+test "who is on the board, and the owner a task keeps" {
+    var g = generated.State.init(testing.allocator);
+    defer g.deinit();
+    var t: ui.Tester = undefined;
+    try t.init(testing.allocator, .init(&g, generated.view), .{ .width = 560, .height = 420 });
+    defer t.deinit();
+
+    // The toolbar's group: an initialled circle each, and "+1" for the one
+    // past `max`, which is the group drawing itself.
+    try testing.expect(t.hasText("+1"));
+    try testing.expectEqual(@as(usize, 1), countText(&t, "B"));
+
+    // The next task's owner is a dropdown, starting on Ada. Its list opens
+    // under it, and "Bob" is drawn only while it is open.
+    try testing.expectEqualStrings("Ada", g.owner);
+    try t.clickText("Ada");
+    t.settle(1);
+    clickLast(&t, "Bob");
+    t.settle(1);
+    try testing.expectEqualStrings("Bob", g.owner);
+    try testing.expect(t.hasText("Bob"));
+
+    try t.clickText("New task");
+    t.typeText("Buy milk");
+    t.key(.enter);
+    try testing.expectEqual(@as(usize, 1), g.tasks.len);
+    try testing.expectEqualStrings("Buy milk", g.tasks[0].title);
+    try testing.expectEqualStrings("Bob", g.tasks[0].owner);
+    // The row draws its owner's initials: a second "B", beside the group's.
+    try testing.expectEqual(@as(usize, 2), countText(&t, "B"));
 }

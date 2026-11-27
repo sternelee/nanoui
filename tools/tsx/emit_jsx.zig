@@ -9,8 +9,10 @@ const list_emit = @import("emit_list.zig");
 const controls = @import("emit_controls.zig");
 const image_emit = @import("emit_image.zig");
 const pickers = @import("emit_pickers.zig");
+const display = @import("emit_display.zig");
+const nav = @import("emit_nav.zig");
 
-const Kind = enum { view, row, column, text, button, spacer, divider, badge, progress, kbd, icon, text_field, checkbox, toggle, slider, segmented, image, svg, select, radio_group, number_input, custom };
+const Kind = enum { view, row, column, text, button, spacer, divider, badge, progress, kbd, icon, text_field, checkbox, toggle, slider, segmented, image, svg, select, radio_group, number_input, avatar, avatar_group, tabs, pagination, custom };
 
 const Entry = struct { name: []const u8, kind: Kind };
 
@@ -25,7 +27,9 @@ const builtins = [_]Entry{
     .{ .name = "Slider", .kind = .slider },            .{ .name = "Segmented", .kind = .segmented },
     .{ .name = "Image", .kind = .image },              .{ .name = "Svg", .kind = .svg },
     .{ .name = "Select", .kind = .select },            .{ .name = "RadioGroup", .kind = .radio_group },
-    .{ .name = "NumberInput", .kind = .number_input },
+    .{ .name = "NumberInput", .kind = .number_input }, .{ .name = "Avatar", .kind = .avatar },
+    .{ .name = "AvatarGroup", .kind = .avatar_group }, .{ .name = "Tabs", .kind = .tabs },
+    .{ .name = "Pagination", .kind = .pagination },
 };
 
 fn kindOf(name: []const u8) Kind {
@@ -282,8 +286,12 @@ pub fn element(e: *emit.Emit, j: *ast.Jsx, inherited: style.TextBits) diag.Error
         .select => try pickers.select(e, j),
         .radio_group => try pickers.radioGroup(e, j),
         .number_input => try pickers.numberInput(e, j),
+        .avatar => try display.avatar(e, j),
+        .avatar_group => try display.avatarGroup(e, j),
+        .tabs => try nav.tabs(e, j),
+        .pagination => try nav.pagination(e, j),
         .custom => {
-            if (!e.isComponent(j.name)) return e.x.fail(j.line, "no component named '{s}': a view's elements are View, Row, Column, Text, Button, Spacer, Divider, Badge, Progress, Kbd, Icon, TextField, Checkbox, Toggle, Slider, Segmented, Image, Svg, Select, RadioGroup and NumberInput, or a component in this file", .{j.name});
+            if (!e.isComponent(j.name)) return e.x.fail(j.line, "no component named '{s}': a view's elements are View, Row, Column, Text, Button, Spacer, Divider, Badge, Progress, Kbd, Icon, TextField, Checkbox, Toggle, Slider, Segmented, Image, Svg, Select, RadioGroup, NumberInput, Avatar, AvatarGroup, Tabs and Pagination, or a component in this file", .{j.name});
             try componentCall(e, j);
         },
     }

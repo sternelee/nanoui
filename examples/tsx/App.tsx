@@ -1,4 +1,4 @@
-import { signal, View, Row, Column, Text, Button, Spacer, Badge, TextField, Checkbox, Select, RadioGroup, NumberInput, Image, Svg } from "nanoui";
+import { signal, View, Row, Column, Text, Button, Spacer, Badge, TextField, Checkbox, Select, RadioGroup, NumberInput, Image, Svg, Avatar, AvatarGroup } from "nanoui";
 
 // A screen in TSX, compiled to Zig ahead of time: no JavaScript runs in the app.
 // A record is an interface; a signal that holds a list owns its memory; a
@@ -14,24 +14,31 @@ interface Task {
   done: boolean;
   priority: Priority;
   estimate: f64;
+  owner: string;
 }
 
+// The toolbar says who is on the board: their initials, overlapping, and
+// "+1" for the one past `max`.
 function Toolbar({ title, left }: { title: string; left: number }) {
   return (
     <Row class="w-full items-center gap-2 px-4 py-3 bg-white border border-gray-200">
       <Image src="./assets/nanoui.png" width={20} height={20} radius={6} />
       <Text class="text-lg font-semibold text-gray-900">{title}</Text>
       <Spacer />
+      <AvatarGroup names={["Ada", "Bob", "Cy", "Dee"]} size={22} max={3} />
       <Badge color="blue-600">{left} left</Badge>
     </Row>
   );
 }
 
+// A row's avatar is its owner's initials, in a circle their name's colour
+// picks.
 function TaskRow({ task, onToggle, onRemove, onSelect }: { task: Task; onToggle: () => void; onRemove: () => void; onSelect: (t: Task) => void }) {
   return (
     <Row class="w-full items-center gap-3 px-3 py-2 bg-white rounded-lg">
       <Button variant="ghost" onPress={onToggle}>{task.done ? "Undo" : "Done"}</Button>
       <Button variant="ghost" onPress={() => onSelect(task)}>{task.title}</Button>
+      <Avatar name={task.owner} size={20} />
       <Spacer />
       <Text class="text-xs text-gray-400">{task.priority}</Text>
       <Text class="text-xs text-gray-400">{task.estimate} min</Text>
@@ -65,9 +72,10 @@ function App() {
   const filter = signal<Filter>("all");
   const selected = signal("");
   // What the next task is: a radio group for its priority, a number for the
-  // minutes it is expected to take.
+  // minutes it is expected to take, and a dropdown for who owns it.
   const priority = signal<Priority>("normal");
   const estimate = signal<f64>(15);
+  const owner = signal("Ada");
 
   // A count by hand: a while loop over the list.
   let open_count = 0;
@@ -79,7 +87,7 @@ function App() {
 
   function add() {
     if (draft().length === 0) return;
-    tasks.set([...tasks(), { id: next_id(), title: draft(), done: false, priority: priority(), estimate: estimate() }]);
+    tasks.set([...tasks(), { id: next_id(), title: draft(), done: false, priority: priority(), estimate: estimate(), owner: owner() }]);
     next_id.update((n) => n + 1);
     draft.set("");
   }
@@ -96,6 +104,7 @@ function App() {
       </Row>
       <Row class="items-center gap-2">
         <Select value={filter()} options={["all", "open", "done"]} width={130} />
+        <Select value={owner()} options={["Ada", "Bob", "Cy"]} width={90} />
         <Checkbox checked={show_done()}>Show done</Checkbox>
       </Row>
       {tasks().length === 0

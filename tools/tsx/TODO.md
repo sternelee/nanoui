@@ -39,6 +39,13 @@ idle app runs no JavaScript, no engine and no GC.
       `RadioGroup` writes back the index, and every picker's `onChange` is
       given the signal's new value. A file with one names `kit` in its
       preamble; a file without one is unchanged.
+- [x] **People and pages** — `Avatar` (`kit.avatar`: initials, or a picture
+      embedded like any other, with `size` and a `ring` colour),
+      `AvatarGroup` (`kit.avatarGroup`), `Tabs` (`kit.tabs`: underline, pill,
+      segmented, outline or glass) and `Pagination` (`kit.pagination`). Each
+      is one `kit` call, draws itself, refuses `class` and children by name,
+      and a `Tabs` binds the way a picker binds: a number signal is the
+      index, a string or a union is matched against its items.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,
@@ -76,6 +83,11 @@ idle app runs no JavaScript, no engine and no GC.
 ## Next
 
 In the order that keeps the biggest screens unblocked.
+
+The element set is being widened toward nsh (see [nsh.dev/elements](https://nsh.dev/elements)).
+**[ELEMENTS.md](ELEMENTS.md)** maps each of its elements to what nanoui has,
+and what the ones it does not have would need. The rounds below are the
+overlays and layouts that `kit` already carries.
 
 ### 1. The rest of the pictures
 

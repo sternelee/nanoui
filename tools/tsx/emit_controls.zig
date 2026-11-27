@@ -196,3 +196,23 @@ pub fn segmented(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     e.indent -= 1;
     try e.line("}}", .{});
 }
+
+/// What a widget that draws itself refuses: a class (with the prop that
+/// replaces it), children (it has none), and a prop it doesn't take (a
+/// typo). `says` lists the props it does take; `empty` words a child's
+/// refusal.
+pub fn refused(e: *emit.Emit, j: *ast.Jsx, props: []const []const u8, says: []const u8, instead: []const u8, comptime empty: []const u8) diag.Error!void {
+    if (j.children.len > 0) return e.x.fail(j.line, empty, .{j.name});
+    for (j.props) |p| {
+        if (!emit.eq(p.name, "class") and !emit.eq(p.name, "className")) continue;
+        return e.x.fail(p.line, "'{s}' on a <{s}>: {s}", .{ p.name, j.name, instead });
+    }
+    for (j.props) |p| {
+        if (emit.eq(p.name, "key")) continue;
+        var known = false;
+        for (props) |k| if (emit.eq(k, p.name)) {
+            known = true;
+        };
+        if (!known) return e.x.fail(p.line, "<{s}> takes {s}", .{ j.name, says });
+    }
+}
