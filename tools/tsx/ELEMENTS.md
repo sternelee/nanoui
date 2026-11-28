@@ -41,6 +41,7 @@
 | DataTable | `DataTable` | 列名即记录字段，编译期校验 |
 | ColorPicker | `ColorPicker` | 主题色 + 调色板，值为 `"#rrggbb"` |
 | If / Each | `If` / `Each` | 条件与循环的语法糖（已有 `&&` / `.map`）|
+| List（虚拟列表） | `List` | `ui.list` 游标；`row={(i) => …}` 每行一个元素 |
 
 ## 接下来：kit 已就绪
 
@@ -54,7 +55,6 @@
 | DataTable 排序 / 列宽拖动 | 现在的 `DataTable` 只有列与行，没有排序与拖动 |
 | 虚拟列表 Combobox | `kit.picker` 的虚拟化还没接（现在是整列画出） |
 | OtpInput | 多格焦点管理 |
-| List（虚拟列表） | `ui.list` 已有，编译器的 `.map` 还没有长列表优化（TODO #4） |
 
 ## 暂不实现：框架层缺口
 

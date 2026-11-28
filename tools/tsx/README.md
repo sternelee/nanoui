@@ -133,7 +133,7 @@ function App() {
   `TableCell`, `Command`, `Combobox`, `Carousel`, `Scroll`, `SafeArea`,
   `Toolbar`, `TitleBar`, `TextView`, `Link`, `HoverCard`, `OtpInput` and
   `AlertDialog`, `Calendar`, `DatePicker`, `TimeField`, `DataTable` and
-  `ColorPicker`, `If` and `Each`. A
+  `ColorPicker`, `If`, `Each` and `List`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -354,6 +354,13 @@ function App() {
   `<Each of={tasks()} as="t">…</Each>` draws them once per item, the item
   bound to the name given (or `item`), which is what a `.map` does with less
   punctuation. Both are sugar; neither is a box, so `class` on one says so.
+- **A long list**: `<List count={tasks().length} rowHeight={24} height={160}
+  row={(i) => <Row>…</Row>} />` is `ui.list`'s cursor — a column that builds
+  only the rows the view holds, so a hundred thousand of them cost what a
+  screenful does. The arrow's parameter is the row's index, a number; the
+  body is one element. `rowHeight` (28), `gap` (0) and `overscan` (4) are the
+  cursor's, and `height` is the room it scrolls in when its parent does not
+  give it one.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -479,6 +486,7 @@ root that fills the window says `w-full h-full`.
 | `emit_date.zig` | `Calendar`, `DatePicker` and `TimeField`, and the date maths a grid needs |
 | `emit_data.zig` | `DataTable` (columns checked against the row's record) and `ColorPicker` |
 | `emit_flow.zig` | `If` and `Each` |
+| `emit_rows.zig` | `List`, a virtualised column whose row is an arrow |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
 | `tests.zig` | the compiler's own tests; `tests_lang.zig`, `tests_pickers.zig`, `tests_kit.zig`, `tests_toast.zig` and `tests_overlay.zig` hold later features |

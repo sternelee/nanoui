@@ -111,6 +111,10 @@ idle app runs no JavaScript, no engine and no GC.
 - [x] **Choice and loop, named** — `If` (`when`, a bool) and `Each` (`of`, a
       list, and `as`, the item's name). Sugar over `&&` and `.map`, and the
       last two of nsh's elements that the compiler could already have said.
+- [x] **A long list** — `List` on `ui.list`'s cursor: only the rows the view
+      holds are built, and the row is written as an arrow whose parameter is
+      the index (`row={(i) => <Row>…</Row>}`) — the first element to take a
+      body per item rather than children or a callback prop.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,
