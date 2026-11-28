@@ -26,7 +26,7 @@ function App() {
     <Scroll class="w-full h-full p-3 gap-2">
       <Calendar value={day()} />
       <If when={on()}><Text class="text-xs">If</Text></If>
-      <Each of={names()} as="name"><Text class="text-xs">{name}</Text></Each>
+      <Each of={names()} as="name"><Text class="text-xs">a name</Text></Each>
       <List count={50} rowHeight={16} height={48} row={(i) => <Text class="text-xs">row {i}</Text>} />
       <Plot values={[0.2, 0.7, 0.4]} height={60} />
       <DiffView old={"a\nb"} new={"a\nc"} height={60} />

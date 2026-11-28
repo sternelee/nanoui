@@ -447,7 +447,8 @@ pub fn App(s: *State, c: *ui.Context) void {
             ui.text(c, tsxStr(c, "If"), .{ .size = 12 });
         }
         for (s.names) |name| {
-            ui.text(c, tsxStr(c, name), .{ .size = 12 });
+            _ = name;
+            ui.text(c, tsxStr(c, "a name"), .{ .size = 12 });
         }
         {
             var rows16 = ui.list(c, .{ .count = @as(usize, @intCast(50)), .row_height = 16, .height = .{ .px = 48 } });

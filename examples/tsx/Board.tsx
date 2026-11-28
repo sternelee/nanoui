@@ -4,10 +4,10 @@ import { Row, Column, Text, Button, Spacer, Badge, Image, Avatar, AvatarGroup, T
 // compiled to a unit this screen calls, and the types it names come with it.
 
 // A union is one of a fixed set of values: a Zig enum.
-type Filter = "all" | "open" | "done";
-type Priority = "low" | "normal" | "high";
+export type Filter = "all" | "open" | "done";
+export type Priority = "low" | "normal" | "high";
 
-interface Task {
+export interface Task {
   id: number;
   title: string;
   done: boolean;
@@ -19,7 +19,7 @@ interface Task {
 // The toolbar says who is on the board: their initials, overlapping, and
 // "+1" for the one past `max`. Its Clear all is the app's: the toolbar is
 // given the function, and calls it when the button is pressed.
-function Toolbar({ title, left, onClear }: { title: string; left: number; onClear: () => void }) {
+export function Toolbar({ title, left, onClear }: { title: string; left: number; onClear: () => void }) {
   return (
     <Row class="w-full items-center gap-2 px-4 py-3 bg-white border border-gray-200">
       <Image src="./assets/nanoui.png" width={20} height={20} radius={6} />
@@ -36,7 +36,7 @@ function Toolbar({ title, left, onClear }: { title: string; left: number; onClea
 
 // A row's avatar is its owner's initials, in a circle their name's colour
 // picks.
-function TaskRow({ task, onToggle, onRemove, onSelect }: { task: Task; onToggle: () => void; onRemove: () => void; onSelect: (t: Task) => void }) {
+export function TaskRow({ task, onToggle, onRemove, onSelect }: { task: Task; onToggle: () => void; onRemove: () => void; onSelect: (t: Task) => void }) {
   return (
     <Row class="w-full items-center gap-3 px-3 py-2 bg-white rounded-lg">
       <Button variant="ghost" onPress={onToggle}>{task.done ? "Undo" : "Done"}</Button>
@@ -51,7 +51,7 @@ function TaskRow({ task, onToggle, onRemove, onSelect }: { task: Task; onToggle:
   );
 }
 
-function TaskList({ shown, onToggle, onRemove, onSelect }: { shown: Task[]; onToggle: (t: Task) => void; onRemove: (t: Task) => void; onSelect: (t: Task) => void }) {
+export function TaskList({ shown, onToggle, onRemove, onSelect }: { shown: Task[]; onToggle: (t: Task) => void; onRemove: (t: Task) => void; onSelect: (t: Task) => void }) {
   return (
     <Column class="w-full gap-2">
       {shown.map((t) => (

@@ -85,6 +85,8 @@ export interface TextFieldProps extends Box {
   multiline?: boolean;
   selectAllOnFocus?: boolean;
   onChange?: (value: string) => void;
+  /** The return key, when the field has the focus. */
+  onSubmit?: () => void;
 }
 export declare function TextField(props: TextFieldProps): JSX.Element;
 
@@ -275,7 +277,8 @@ export interface ToasterProps extends Box {
 export declare function Toaster(props: ToasterProps): JSX.Element;
 
 export interface MenuItem {
-  label: string;
+  /** Left out on a separator: a line between two groups of items. */
+  label?: string;
   icon?: string;
   shortcut?: string;
   danger?: boolean;
@@ -286,7 +289,8 @@ export interface MenuItem {
 
 /** What opens what: the children are the trigger, and the element wraps it. */
 export declare function Tooltip(props: Box & { text: string; placement?: Placement; delay?: number }): JSX.Element;
-export declare function Menu(props: Box & { open: boolean; items: MenuItem[]; placement?: Placement; width?: number; glass?: boolean; onSelect?: (item: MenuItem) => void }): JSX.Element;
+export declare function Menu(props: Box & { open: boolean; items: MenuItem[]; placement?: Placement; width?: number; glass?: boolean; /** The place of the item that was chosen in `items`. */
+  onSelect?: (index: number) => void }): JSX.Element;
 export declare function Popover(props: Box & { open: boolean; content: Children; placement?: Placement; width?: number; padding?: number; gap?: number; dismissable?: boolean; glass?: boolean }): JSX.Element;
 export declare function HoverCard(props: Box & { content: Children; placement?: Placement; width?: number; delay?: number }): JSX.Element;
 
@@ -439,6 +443,9 @@ export interface DiffViewProps extends Box {
 export declare function DiffView(props: DiffViewProps): JSX.Element;
 
 declare global {
+  /** `<Toaster />` draws what this pushes: a title, a message, a status. */
+  function toast(title: string, message?: string, status?: "success" | "warning" | "danger"): void;
+
   /** The compiler's 64-bit float: what `signal<f64>(0)` and a `<NumberInput>` edit. */
   type f64 = number;
 

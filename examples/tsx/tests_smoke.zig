@@ -47,6 +47,6 @@ test "the overlays and the data draw on one screen" {
 
 test "the words, the drawing and the layouts draw on one screen" {
     try screen(@import("SmokeDraw.zig"), &.{
-        "Content", "Side", "Page", "Page body", "Panel 0", "If", "Bob", "row 0",
+        "Content", "Side", "Page", "Page body", "Panel 0", "If", "a name", "row 0",
     });
 }

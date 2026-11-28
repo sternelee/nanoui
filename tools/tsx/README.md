@@ -27,7 +27,11 @@ file does not. Two things TypeScript cannot know are noted there: `Each`'s
 (`options`, `items`, `names`, `values`, `panels`) are written where they are,
 not read from a signal.
 
-    tsc --noEmit --strict --jsx preserve --target es2020 examples/tsx/Types.tsx
+    tsc -p examples/tsx --noEmit
+
+`examples/tsx/tsconfig.json` is that: `jsx: preserve`, and `nanoui` mapped to
+the declarations. A part file exports what a screen imports — the compiler
+reads `export` and skips it, so both take the same file.
 
 Three more screens exist for what those tests cannot say: with the compiler's
 own tests asserting the text it writes, a box in the wrong place stays green.

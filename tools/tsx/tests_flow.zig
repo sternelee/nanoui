@@ -64,3 +64,18 @@ test "the two refuse what they cannot walk, by name" {
         "}\n", "test.tsx"));
     try testing.expect(has(x.msg, "'class' on a <If>: it is not a box"));
 }
+
+test "an Each whose rows do not read the item is still a loop" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    // Zig calls an unread capture an error, and a row that draws the same
+    // thing every time is a row all the same: the binding is read once.
+    const out = try compiler.compile(&x, "import { signal, Text, Each } from \"nanoui\";\n" ++
+        "function App() {\n" ++
+        "  const names = signal<string[]>([\"a\"]);\n" ++
+        "  return <Each of={names()} as=\"name\"><Text>the same</Text></Each>;\n" ++
+        "}\n", "test.tsx");
+    try testing.expect(has(out, "|name| {"));
+    try testing.expect(has(out, "_ = name;"));
+}

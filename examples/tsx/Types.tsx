@@ -15,6 +15,7 @@ function App() {
   const slide = signal(0.5);
   const amount = signal<f64>(5);
   const picked = signal(0);
+  const selected = signal(0);
   const word = signal("a");
   const doc = signal("# Notes");
   const day = signal("2026-11-28");
@@ -35,7 +36,7 @@ function App() {
       <Kbd>⌘K</Kbd>
       <Icon name="star" size={16} />
       <Button variant="primary" size={14} disabled={false} onPress={() => text.set("done")}>Button</Button>
-      <TextField value={text()} placeholder="Type" suggestion="Ada" width={160} size={14} password={false} bare={false} mono={false} multiline={false} selectAllOnFocus={false} onChange={(v) => text.set(v)} />
+      <TextField value={text()} placeholder="Type" suggestion="Ada" width={160} size={14} password={false} bare={false} mono={false} multiline={false} selectAllOnFocus={false} onChange={(v) => text.set(v)} onSubmit={() => text.set("sent")} />
       <Checkbox checked={on()} title="Check" onChange={(v) => on.set(v)}>Checkbox</Checkbox>
       <Toggle checked={on()}>Toggle</Toggle>
       <Slider value={slide()} min={0} max={1} width={160} label="Slide" onChange={(v) => slide.set(v)} />
@@ -57,8 +58,9 @@ function App() {
       <AlertDialog open={shut()} title="Sure?" message="It is gone" ok="Yes" onOk={() => shut.set(false)} />
       <Overlay open={shut()} width={320} dismissable={true} />
       <Toaster corner="bottom-right" width={320} glass={true} />
+      <Button onPress={() => toast("Saved", "All of it", "success")}>Toast</Button>
       <Tooltip text="Tip" placement="top" delay={0.2}><Button>Tip</Button></Tooltip>
-      <Menu open={shut()} items={[{ label: "One", icon: "star", shortcut: "⌘O", danger: false, disabled: false, separator: false }]} placement="bottom-start" width={160} glass={false} onSelect={(item) => shut.set(false)}><Button>Menu</Button></Menu>
+      <Menu open={shut()} items={[{ label: "One", icon: "star", shortcut: "⌘O", danger: false, disabled: false }, { separator: true }]} placement="bottom-start" width={160} glass={false} onSelect={(index) => selected.set(index)}><Button>Menu</Button></Menu>
       <Popover open={shut()} content={<Text>Panel</Text>} placement="bottom" width={200} padding={8} gap={4} dismissable={true} glass={false}><Button>Popover</Button></Popover>
       <HoverCard content={<Text>Card</Text>} placement="top" width={180} delay={0.2}><Button>Card</Button></HoverCard>
       <Tree><TreeItem label="src" icon="star" selected={false} open={on()}><TreeItem label="main.zig" /></TreeItem></Tree>

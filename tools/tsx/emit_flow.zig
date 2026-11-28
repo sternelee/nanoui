@@ -43,6 +43,9 @@ pub fn each(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     e.indent += 1;
     try e.pushScope();
     try e.declare(bare, bare, ty.array.*);
+    // A row that does not read the item it is given is a row all the same:
+    // Zig calls an unread capture an error, so it is read once, here.
+    try e.line("_ = {s};", .{bare});
     try emit_jsx_mod.children(e, j.children, .{});
     e.popScope();
     e.indent -= 1;
