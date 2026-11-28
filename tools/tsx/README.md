@@ -133,7 +133,7 @@ function App() {
   `TableCell`, `Command`, `Combobox`, `Carousel`, `Scroll`, `SafeArea`,
   `Toolbar`, `TitleBar`, `TextView`, `Link`, `HoverCard`, `OtpInput` and
   `AlertDialog`, `Calendar`, `DatePicker`, `TimeField`, `DataTable` and
-  `ColorPicker`, `If`, `Each`, `List` and `Overlay`. A
+  `ColorPicker`, `If`, `Each`, `List`, `Overlay` and `Plot`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -369,6 +369,13 @@ function App() {
   own here — it is the scroll box's bar: `<Scroll scrollbar="overlay">` is
   macOS's, which shows while it scrolls and fades after, `"always"` the plain
   one.
+- **A chart**: `<Plot values={[0.2, 0.7, 0.4]} height={90} />` draws `kit`'s
+  plot — a grid, the series as a line (`kind="line"`), a filled band
+  (`"area"`), a bar per value (`"bars"`, measured from zero) or a dot
+  (`"dot"`), and the range's two ends as numbers unless `labels={false}`.
+  `min`, `max` and `grid` fix the range and how many lines cross it. The
+  values are written out where they are: a signal holding a list of numbers
+  is not a type the compiler has yet.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -495,6 +502,7 @@ root that fills the window says `w-full h-full`.
 | `emit_data.zig` | `DataTable` (columns checked against the row's record) and `ColorPicker` |
 | `emit_flow.zig` | `If` and `Each` |
 | `emit_rows.zig` | `List`, a virtualised column whose row is an arrow |
+| `emit_data.zig` … `plot` | `Plot`, over `kit.plot` |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
 | `tests.zig` | the compiler's own tests; `tests_lang.zig`, `tests_pickers.zig`, `tests_kit.zig`, `tests_toast.zig` and `tests_overlay.zig` hold later features |

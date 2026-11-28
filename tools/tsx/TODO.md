@@ -119,6 +119,10 @@ idle app runs no JavaScript, no engine and no GC.
       window on the popover layer, shut by Escape or a press on the dimming,
       writing the signal it is bound to. And the scroll bar nsh calls
       `<Scrollbar>` is `scrollbar="overlay"` (or `"always"`) on `Scroll`.
+- [x] **A chart** — `kit.plot` in the framework (a grid and a line, area,
+      bars or dots through `ui.canvas`, the range's ends as numbers), and
+      `Plot` in TSX over it. The first nsh element that needed a widget
+      written before it could be bound.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

@@ -272,3 +272,49 @@ pub fn colorPicker(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     e.indent -= 1;
     try e.line("}}", .{});
 }
+
+const plot_props = [_][]const u8{ "values", "kind", "height", "min", "max", "grid", "labels" };
+const plot_kinds = [_][]const u8{ "line", "area", "bars", "dot" };
+
+/// `<Plot values={[0.2, 0.7, 0.4]} kind="line" height={120} />`: a chart of
+/// the numbers it is given, written out where they are — a signal's list of
+/// numbers is not a type the compiler has yet.
+pub fn plot(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try controls.refused(e, j, &plot_props, "values, kind, height, min, max, grid and labels", "say height={120} instead", "a <{s}> is empty: it draws the series it is given");
+    const values = j.prop("values") orelse
+        return e.x.fail(j.line, "a <Plot> needs values={{[0.2, 0.7, 0.4]}}: the numbers it draws", .{});
+    if (values.kind != .array or values.kind.array.len == 0)
+        return e.x.fail(values.line, "a <Plot>'s values are an array of numbers: values={{[0.2, 0.7]}}", .{});
+    var list: std.ArrayList(u8) = .empty;
+    for (values.kind.array, 0..) |item, i| {
+        const ex = switch (item) {
+            .expr => |ex| ex,
+            .spread => return e.x.fail(values.line, "a <Plot>'s values are written out: a spread names none", .{}),
+        };
+        switch (ex.kind) {
+            .number, .decimal => {},
+            else => return e.x.fail(ex.line, "a <Plot>'s values are numbers: values={{[0.2, 0.7]}}", .{}),
+        }
+        if (i > 0) try list.appendSlice(e.x.a, ", ");
+        try list.appendSlice(e.x.a, try emit.expr(e, ex));
+    }
+    var series: std.ArrayList([]const u8) = .empty;
+    try series.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".values = &.{{ {s} }}", .{list.items}));
+    if (j.prop("kind")) |v| {
+        const at = try controls.nameOf(e, v, "kind", &plot_kinds, "line, area, bars or dot");
+        try series.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".kind = .{s}", .{at}));
+    }
+    var fields: std.ArrayList([]const u8) = .empty;
+    try controls.numberField(e, j, "height", "height", "120", &fields);
+    try controls.numberField(e, j, "min", "min", "0", &fields);
+    try controls.numberField(e, j, "max", "max", "1", &fields);
+    try controls.numberField(e, j, "grid", "grid", "4", &fields);
+    // The two numbers are on unless the app says otherwise.
+    if (j.prop("labels")) |v| switch (v.kind) {
+        .boolean => |b| if (!b) try fields.append(e.x.a, ".labels = false"),
+        else => return e.x.fail(v.line, "labels is a flag: labels={{false}}", .{}),
+    };
+    e.uses_kit = true;
+    const one = try emit_jsx_mod.structLiteral(e.x.a, series.items);
+    try e.line("kit.plot(c, &.{{ {s} }}, {s});", .{ one, try emit_jsx_mod.structLiteral(e.x.a, fields.items) });
+}

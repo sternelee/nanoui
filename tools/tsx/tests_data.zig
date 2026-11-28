@@ -301,3 +301,44 @@ test "a ColorPicker is empty, and takes the one prop it has" {
     try testing.expect(has(x.msg, "<ColorPicker> takes value"));
     try testing.expectEqual(@as(u32, 4), x.line);
 }
+
+test "a Plot is the numbers it is given, drawn by kit" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { Column, Plot } from \"nanoui\";\n";
+    const line = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Column><Plot values={[0.2, 0.7, 0.4]} height={90} /></Column>;\n" ++
+        "}\n", "test.tsx");
+    try testing.expect(has(line, "kit.plot(c, &.{ .{ .values = &.{ 0.2, 0.7, 0.4 } } }, .{ .height = 90 });"));
+    const bars = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Column><Plot values={[3, 7]} kind=\"bars\" max={10} grid={2} labels={false} /></Column>;\n" ++
+        "}\n", "test.tsx");
+    try testing.expect(has(bars, ".kind = .bars"));
+    try testing.expect(has(bars, ".max = 10"));
+    try testing.expect(has(bars, ".grid = 2"));
+    try testing.expect(has(bars, ".labels = false"));
+    // Refusals: no values, a value that is not a number, a kind that is not one.
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Column><Plot height={90} /></Column>;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "a <Plot> needs values="));
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Column><Plot values={[\"a\"]} /></Column>;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "a <Plot>'s values are numbers"));
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Column><Plot values={[1]} kind=\"pie\" /></Column>;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "'pie' is not a kind: line, area, bars or dot"));
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Column><Plot values={[1]}>x</Plot></Column>;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "is empty: it draws the series it is given"));
+}
