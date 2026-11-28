@@ -297,6 +297,11 @@ pub fn dockArea(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     if (content.kind != .arrow) return e.x.fail(content.line, "a <DockArea>'s content is an arrow: content={{(p) => …}}", .{});
     if (content.kind.arrow.params.len != 1) return e.x.fail(content.line, "a <DockArea>'s content takes the panel: content={{(p) => …}}", .{});
     if (e.dock != null) return e.x.fail(j.line, "one <DockArea> to a file: the dock it draws is one", .{});
+    // The content is a function of the file, not of a component's props: it
+    // is written where they are not in scope, so a prop read there is a name
+    // nothing knows. Say that, rather than let it fail as an unknown name.
+    if (e.component_props > 0)
+        return e.x.fail(content.line, "a <DockArea>'s content is written once for the file, so it reads signals, not a component's props: put the dock on the screen, and pass it what it needs as a panel", .{});
     e.dock = .{ .body = content.kind.arrow.body, .param = content.kind.arrow.params[0] };
     const array = try e.tempName("panels");
     const box = try e.tempName("d");

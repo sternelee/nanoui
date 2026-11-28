@@ -200,6 +200,9 @@ pub const Emit = struct {
     /// Whether the file draws a `<DockArea>`, read from the tree before the
     /// state is written: the dock field is in `State`, and is made there.
     dock_used: bool = false,
+    /// How many props the component being written takes: what a `<DockArea>`'s
+    /// content cannot read, because it is written once for the file.
+    component_props: usize = 0,
     /// How many `Select`s are written, for the id each keeps its open list
     /// under: `kit.select`'s state is per parent, so two in one row differ.
     selects: usize = 0,

@@ -97,10 +97,15 @@ pub fn component(e: *Emit, c: ast.Component) diag.Error!void {
     try e.line("_ = &s;", .{});
     try e.line("_ = &c;", .{});
     for (c.props) |p| try e.declare(p.name, try std.fmt.allocPrint(e.x.a, "p.{s}", .{p.name}), p.ty orelse .callback);
+    // What the body may read is a prop here, and a `<DockArea>`'s content is
+    // written outside it: the element asks, and refuses by name.
+    const outer_props = e.component_props;
+    e.component_props = c.props.len;
     switch (c.body.kind) {
         .block => |stmts| for (stmts) |st| try stmt(e, st),
         else => try stmt(e, c.body),
     }
+    e.component_props = outer_props;
     e.popScope();
     e.indent -= 1;
     try e.line("}}", .{});

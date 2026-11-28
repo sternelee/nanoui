@@ -178,45 +178,50 @@ idle app runs no JavaScript, no engine and no GC.
 
 In the order that keeps the biggest screens unblocked.
 
-The example is now two files — `App.tsx` (the screen: signals, handlers) and
-`Board.tsx` (the toolbar, a row, the list) — so `generated.zig` is 442 lines
-and the line check has room again. `Menu` and `Popover` are built and tested
-but not in the example yet; they fit now.
+The example is two files — `App.tsx` (the screen: signals, handlers, the
+overlays) and `Board.tsx` (the toolbar, a row, the list) — and
+`generated.zig` is 515 of the 600 the line check allows. The elements it
+shows are the ones a screen this size can hold; the rest are covered by their
+tests and by the smoke screen below.
 
-The element set is being widened toward nsh (see [nsh.dev/elements](https://nsh.dev/elements)).
-**[ELEMENTS.md](ELEMENTS.md)** maps each of its elements to what nanoui has,
-and what the ones it does not have would need. The rounds below are the
-overlays and layouts that `kit` already carries.
+The element set follows [nsh.dev/elements](https://nsh.dev/elements), and
+**[ELEMENTS.md](ELEMENTS.md)** maps each of its elements to what nanoui has
+and what the ones it does not have would need. What is left of it is not
+binding work: `Editor`, `RichEditor`, `Terminal`, `EmojiPicker`, `Shader`,
+`WebView` and `Video` each need a widget written in the framework first.
 
 ### 1. The rest of the pictures
 
 `Image` and `Svg` are in; what `ui.image` can also do is not. `ui.texture`
-has no element, so a video frame or a surface the app already holds cannot
-be shown (a `src` is a file embedded at build time, and a frame is not a
+has no element, so a video frame or a surface the app already holds cannot be
+shown (a `src` is a file embedded at build time, and a frame is not a
 file). `part` — a picture that covers its box and is cut to fit — and a
 per-picture `tint`, a monochrome mark in one colour, are props of
 `ImageOptions` with no TSX spelling yet.
 
 ### 2. The rest of the forms
 
-`kit.field` — a label over a control with a hint or an error under it — has no
-element. A picker binds to a signal of the app, not to a record's field, so a
-row's status is still set with `{ ...t, status: "done" }`: `value={t.status}`
-would need the editing record in the state. A text area is `multiline`
-only, and a combo box that searches its options has a widget (`kit.picker`)
-and no spelling in TSX.
+`kit.field` — a label over a control with a hint or an error under it — has
+no element. A picker binds to a signal of the app, not to a record's field, so
+a row's status is still set with `{ ...t, status: "done" }`: `value={t.status}`
+would need the editing record in the state. A text area is `multiline` only.
 
 ### 3. Lists of lists, and a union of other types
 
 `Task[][]` is refused by name ("nest it in an interface instead"), and a
 union is strings only. Both are holes in the type system rather than in the
-rendering; `types.zig` and `emit_mem.zig` are where they land.
+rendering; `types.zig` and `emit_mem.zig` are where they land. A list of
+numbers is the same hole, and it is what keeps `<Plot values={…}>` and
+`<DataTable columns={…}>` on literals.
 
-### 4. A virtualised list
+### 4. A screen that shows every element once
 
-Every row is a box every frame: a thousand rows cost a thousand boxes.
-`ui.list` (GPUI's `uniform_list`) is in the framework and not in the
-compiler — `{items.map(…)}` could become a `ui.list` when the list is long.
+Most of the compiler's tests assert the text it writes: change a temporary's
+name and they go red, draw a box in the wrong place and they stay green. What
+runs is the example's twelve presses, and the example shows about half the
+elements. One smoke screen — every element once, a `Tester` over it, asserting
+it drew and left no box open — would cover the rest of the runtime paths for
+the price of one test.
 
 ### 5. Smaller things
 
@@ -227,6 +232,10 @@ compiler — `{items.map(…)}` could become a `ui.list` when the list is long.
 - `split`, `replace` and `padStart` on strings.
 - An error's line for a name the emitter synthesises is 0: `newExpr` writes
   no line, and a message from there says "line 0".
+- The array-of-literals parsers are four copies (pickers, data, layout,
+  canvas); one with a wording each would delete about eighty lines.
+- `Emit` carries thirty-six fields, a third of them flags an element family
+  set; an element context would hold them in one place.
 
 ## What a change must leave behind
 

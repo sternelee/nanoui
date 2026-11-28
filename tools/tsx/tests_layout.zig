@@ -271,3 +271,20 @@ test "a DockArea is its panels, and a content arrow that draws each" {
         "}\n", "test.tsx"));
     try testing.expect(has(x.msg, "a <DockArea>'s content is an arrow"));
 }
+
+test "a DockArea's content is the file's, so it cannot read a component's props" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { Column, Text, DockArea } from \"nanoui\";\n";
+    // Inside a component the arrow would read `p.name`, which is not in scope
+    // where the content is written: refused by name, not as an unknown name.
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function Panel({ name }: { name: string }) {\n" ++
+        "  return <DockArea panels={[{ title: \"A\" }]} content={(p) => <Column><Text>{name}</Text></Column>} />;\n" ++
+        "}\n" ++
+        "function App() {\n" ++
+        "  return <Panel name=\"x\" />;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "a <DockArea>'s content is written once for the file, so it reads signals, not a component's props"));
+}
