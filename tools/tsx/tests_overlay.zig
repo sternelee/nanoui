@@ -350,3 +350,39 @@ test "a placement is a name, and a hyphen is the enum's underscore" {
     try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  const m = signal(false);\n  return <Popover open={m()} placement={1} content={<Text>c</Text>}><Text>x</Text></Popover>;\n}", "test.tsx"));
     try testing.expect(has(x.msg, "placement is a name here: placement=\"top\""));
 }
+
+test "an Overlay is what it holds, over a dimmed window, shut by a press" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const prelude = "import { signal, Text, Overlay } from \"nanoui\";\n";
+    const out = try compiler.compile(&x, prelude ++
+        "function App() {\n" ++
+        "  const panel = signal(false);\n" ++
+        "  return <Overlay open={panel()} width={280}><Text>In it</Text></Overlay>;\n" ++
+        "}\n", "test.tsx");
+    // Only while it is open, and Escape writes the signal it was given.
+    try testing.expect(has(out, "if (s.panel) {"));
+    try testing.expect(has(out, "if (c.shortcut(.{ .key = ui.Shortcut.escape })) s.panel = false;"));
+    // The dimming is the window's, on a layer over everything.
+    try testing.expect(has(out, ".fixed().offset(0, 0).w(c.size.w).h(c.size.h)"));
+    try testing.expect(has(out, ".layer(20).occlude()"));
+    // A press on the dimming shuts it; the panel itself blocks one.
+    try testing.expect(has(out, ".clicked) s.panel = false;"));
+    try testing.expect(has(out, ".w(280).p(16)"));
+    try testing.expect(has(out, "ui.text(c, tsxStr(c, \"In it\"), .{});"));
+    // Not dismissable: the press is not read.
+    const kept = try compiler.compile(&x, prelude ++
+        "function App() {\n" ++
+        "  const panel = signal(false);\n" ++
+        "  return <Overlay open={panel()} dismissable={false}><Text>x</Text></Overlay>;\n" ++
+        "}\n", "test.tsx");
+    try testing.expect(!has(kept, ".clicked) s.panel = false;"));
+    // And what it cannot do says so.
+    try testing.expectError(error.Syntax, compiler.compile(&x, prelude ++
+        "function App() {\n" ++
+        "  const panel = signal(false);\n" ++
+        "  return <Overlay open={panel()} class=\"p-4\"><Text>x</Text></Overlay>;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "'class' on a <Overlay>: say width={360} instead"));
+}

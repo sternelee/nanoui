@@ -133,7 +133,7 @@ function App() {
   `TableCell`, `Command`, `Combobox`, `Carousel`, `Scroll`, `SafeArea`,
   `Toolbar`, `TitleBar`, `TextView`, `Link`, `HoverCard`, `OtpInput` and
   `AlertDialog`, `Calendar`, `DatePicker`, `TimeField`, `DataTable` and
-  `ColorPicker`, `If`, `Each` and `List`. A
+  `ColorPicker`, `If`, `Each`, `List` and `Overlay`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -361,6 +361,14 @@ function App() {
   body is one element. `rowHeight` (28), `gap` (0) and `overscan` (4) are the
   cursor's, and `height` is the room it scrolls in when its parent does not
   give it one.
+- **Over everything**: `<Overlay open={x()} width={360}>…</Overlay>` holds
+  what it draws over the whole window, dimmed behind, on the popover's layer:
+  Escape or a press on the dimming shuts it (unless `dismissable={false}`),
+  and the panel blocks a press of its own. It writes the signal it is bound
+  to, so the app reads the same one. nsh's `<Scrollbar>` has no element of its
+  own here — it is the scroll box's bar: `<Scroll scrollbar="overlay">` is
+  macOS's, which shows while it scrolls and fades after, `"always"` the plain
+  one.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.

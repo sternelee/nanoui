@@ -154,3 +154,25 @@ test "a TitleBar's title is a string" {
         "}", "test.tsx"));
     try testing.expect(has(x.msg, "title is a string: title=\"Tasks\""));
 }
+
+test "a Scroll's bar is always, or macOS's overlay one" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { Scroll, Text } from \"nanoui\";\n";
+    const overlay = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Scroll scrollbar=\"overlay\"><Text>x</Text></Scroll>;\n" ++
+        "}\n", "test.tsx");
+    try testing.expect(has(overlay, ".scrollY().scrollbar(.{ .overlay = c.theme.muted })"));
+    const always = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Scroll scrollbar=\"always\"><Text>x</Text></Scroll>;\n" ++
+        "}\n", "test.tsx");
+    try testing.expect(has(always, ".scrollY().scrollbar(.always)"));
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Scroll scrollbar=\"sometimes\"><Text>x</Text></Scroll>;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "'sometimes' is not a scrollbar: always or overlay"));
+}

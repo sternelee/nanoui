@@ -115,6 +115,10 @@ idle app runs no JavaScript, no engine and no GC.
       holds are built, and the row is written as an arrow whose parameter is
       the index (`row={(i) => <Row>…</Row>}`) — the first element to take a
       body per item rather than children or a callback prop.
+- [x] **Over everything** — `Overlay`: what it holds, centred over a dimmed
+      window on the popover layer, shut by Escape or a press on the dimming,
+      writing the signal it is bound to. And the scroll bar nsh calls
+      `<Scrollbar>` is `scrollbar="overlay"` (or `"always"`) on `Scroll`.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

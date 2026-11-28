@@ -42,6 +42,8 @@
 | ColorPicker | `ColorPicker` | 主题色 + 调色板，值为 `"#rrggbb"` |
 | If / Each | `If` / `Each` | 条件与循环的语法糖（已有 `&&` / `.map`）|
 | List（虚拟列表） | `List` | `ui.list` 游标；`row={(i) => …}` 每行一个元素 |
+| Scrollbar | `Scroll scrollbar="overlay"` | nanoui 里是滚动盒的样式，不是独立元素 |
+| Overlay | `Overlay` | 窗口级浮层：压暗 + 居中面板 + Esc/点外部关闭 |
 
 ## 接下来：kit 已就绪
 

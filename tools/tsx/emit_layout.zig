@@ -18,6 +18,9 @@ const diag = @import("diag.zig");
 const emit = @import("emit.zig");
 const style = @import("style.zig");
 const controls = @import("emit_controls.zig");
+
+/// How a scroll box shows its bar.
+const scrollbars = [_][]const u8{ "always", "overlay" };
 const emit_jsx_mod = @import("emit_jsx.zig");
 
 /// A `<TitleBar>`'s own prop: the words at its leading edge.
@@ -100,8 +103,15 @@ fn shut(e: *emit.Emit) diag.Error!void {
 /// undescribed, what is in it is read as it is; and `access.tree` already
 /// keeps a scrolling box from being taken for a button.
 pub fn scroll(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
-    try boxProps(e, j, &.{}, "class");
-    const box = try open(e, j, "ui.div(c).column().scrollY()");
+    try boxProps(e, j, &.{ "scrollbar", "class" }, "class and scrollbar");
+    // nsh's `<Scrollbar>` is this box's own bar: `always`, or macOS's overlay
+    // one, which shows while it scrolls and fades after.
+    const bar = if (j.prop("scrollbar")) |v| blk: {
+        const name = try controls.nameOf(e, v, "scrollbar", &scrollbars, "always or overlay");
+        break :blk if (std.mem.eql(u8, name, "overlay")) ".scrollbar(.{ .overlay = c.theme.muted })" else ".scrollbar(.always)";
+    } else "";
+    const head = try std.fmt.allocPrint(e.x.a, "ui.div(c).column().scrollY(){s}", .{bar});
+    const box = try open(e, j, head);
     try emit_jsx_mod.children(e, j.children, box.bits);
     try shut(e);
 }

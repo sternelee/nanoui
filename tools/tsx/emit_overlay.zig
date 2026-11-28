@@ -348,3 +348,46 @@ fn menuItem(e: *emit.Emit, ex: *ast.Expr) diag.Error![]const u8 {
     }
     return emit_jsx_mod.structLiteral(e.x.a, fields.items);
 }
+
+const overlay_props = [_][]const u8{ "open", "width", "dismissable" };
+
+/// `<Overlay open={x()} width={360}>…</Overlay>`: what is in it over the whole
+/// window, dimmed behind, a press on the dimming or Escape shutting it. It
+/// writes the signal it is bound to, so the app reads the same one.
+pub fn overlay(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try controls.unknownProps(e, j, &overlay_props, "open, width and dismissable", "say width={360} instead");
+    const open = try controls.boundPointer(e, j, "open", .boolean);
+    var width: ?[]const u8 = null;
+    if (j.prop("width")) |v| {
+        _ = try controls.numberOf(e, v, "width");
+        width = try emit.expr(e, v);
+    }
+    const shut = try open.write(e.x.a, "false");
+    const dismissable = if (j.prop("dismissable")) |v| switch (v.kind) {
+        .boolean => |b| b,
+        else => return e.x.fail(v.line, "dismissable is a flag: dismissable={{false}}", .{}),
+    } else true;
+
+    try e.line("if ({s}) {{", .{open.read});
+    e.indent += 1;
+    try e.pushScope();
+    try e.line("if (c.shortcut(.{{ .key = ui.Shortcut.escape }})) {s};", .{shut});
+    const dim = try e.tempName("d");
+    const it = try e.tempName("it");
+    const panel = try e.tempName("d");
+    // The dimming is the window's own box on a layer over everything; what the
+    // overlay holds is centred in it and blocks the clicks behind.
+    try e.line("const {s} = ui.div(c).fixed().offset(0, 0).w(c.size.w).h(c.size.h).itemsCenter().justifyCenter().bg(c.theme.background.alpha(0.45)).layer(20).occlude();", .{dim});
+    try e.line("const {s} = {s}.interaction();", .{ it, dim });
+    if (dismissable) try e.line("if ({s}.clicked) {s};", .{ it, shut });
+    const head = if (width) |w| blk: {
+        break :blk try std.fmt.allocPrint(e.x.a, "ui.div(c).column().w({s}).p(16).gap(10).rounded(12).bg(c.theme.surface).border(c.theme.border).shadowMd().occlude()", .{w});
+    } else "ui.div(c).column().p(16).gap(10).rounded(12).bg(c.theme.surface).border(c.theme.border).shadowMd().occlude()";
+    try e.line("const {s} = {s};", .{ panel, head });
+    try emit_jsx_mod.children(e, j.children, .{});
+    try e.line("{s}.end();", .{panel});
+    try e.line("{s}.end();", .{dim});
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+}
