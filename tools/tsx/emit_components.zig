@@ -439,3 +439,77 @@ pub fn combobox(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     e.indent -= 1;
     try e.line("}}", .{});
 }
+
+const carousel_props = [_][]const u8{ "value", "count", "loop", "dots", "arrows" };
+
+/// Whether a flag an element has on by default is still on: absent, or
+/// written `true`; `={false}` turns it off.
+fn onByDefault(j: *ast.Jsx, name: []const u8) bool {
+    const v = j.prop(name) orelse return true;
+    return switch (v.kind) {
+        .boolean => |b| b,
+        else => true,
+    };
+}
+
+/// `<Carousel value={slide()} count={3} loop>…</Carousel>`: the chrome of a
+/// set of slides — a previous and a next button, and a dot for each — under
+/// whatever the view drew for the one its signal holds. It writes that signal
+/// itself, and wraps at the ends when `loop`. The slide is the app's to draw:
+/// `{slide() === 0 && <Text>One</Text>}` and so on.
+pub fn carousel(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try controls.unknownProps(e, j, &carousel_props, "value, count, loop, dots and arrows", "say count={3} instead");
+    const s = try controls.boundSignal(e, j, "value", .number);
+    const total = if (j.prop("count")) |v| try emit.expr(e, v) else return e.x.fail(j.line, "a <Carousel> needs count={{3}}: how many slides there are", .{});
+    const loops = j.has("loop");
+    const dots = onByDefault(j, "dots");
+    const arrows = onByDefault(j, "arrows");
+    const read = try emit.signalRead(e.x.a, s);
+    const n = try std.fmt.allocPrint(e.x.a, "@as(i32, @intCast({s}))", .{total});
+    const prev = if (loops)
+        try std.fmt.allocPrint(e.x.a, "if ({s} > 0) {s} - 1 else {s} - 1", .{ read, read, n })
+    else
+        try std.fmt.allocPrint(e.x.a, "@max(0, {s} - 1)", .{read});
+    const next = if (loops)
+        try std.fmt.allocPrint(e.x.a, "if ({s} + 1 < {s}) {s} + 1 else 0", .{ read, n, read })
+    else
+        try std.fmt.allocPrint(e.x.a, "@min({s} + 1, {s} - 1)", .{ read, n });
+    const prev_write = try emit.signalWrite(e.x.a, s, prev);
+    const next_write = try emit.signalWrite(e.x.a, s, next);
+
+    const col = try e.tempName("d");
+    const bar = try e.tempName("d");
+    const at = try e.tempName("at");
+    const dot = try e.tempName("dot");
+    try e.line("{{", .{});
+    e.indent += 1;
+    try e.pushScope();
+    // The slide first, then the chrome under it.
+    try e.line("const {s} = ui.div(c).column().gap(8);", .{col});
+    try e.line("defer {s}.end();", .{col});
+    try emit_jsx_mod.children(e, j.children, .{});
+    try e.line("const {s} = ui.div(c).row().itemsCenter().gap(8).wFull();", .{bar});
+    try e.line("defer {s}.end();", .{bar});
+    e.uses_kit = true;
+    if (arrows) {
+        try e.line("if (kit.iconButton(c, \"chevron.left\", .{{ .size = .sm }}).clicked) {s};", .{prev_write});
+    }
+    if (dots) {
+        try e.line("for (0..@as(usize, @intCast({s}))) |{s}| {{", .{ total, at });
+        e.indent += 1;
+        try e.pushScope();
+        try e.line("const {s} = ui.pressable(c, .{{ .width = .{{ .px = 6 }}, .height = .{{ .px = 6 }}, .radius = 3, .background = if (@as(i32, @intCast({s})) == {s}) c.theme.accent else c.theme.track }}, null);", .{ dot, at, read });
+        // A pressable is a box: it is closed before its press is read.
+        try e.line("c.end();", .{});
+        try e.line("if ({s}.clicked) {s};", .{ dot, try emit.signalWrite(e.x.a, s, try std.fmt.allocPrint(e.x.a, "@as(i32, @intCast({s}))", .{at})) });
+        e.popScope();
+        e.indent -= 1;
+        try e.line("}}", .{});
+    }
+    if (arrows) {
+        try e.line("if (kit.iconButton(c, \"chevron.right\", .{{ .size = .sm }}).clicked) {s};", .{next_write});
+    }
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+}

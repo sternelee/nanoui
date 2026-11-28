@@ -7,13 +7,43 @@ const emit = @import("emit.zig");
 const emit_jsx_mod = @import("emit_jsx.zig");
 const pickers = @import("emit_pickers.zig");
 
+const progress_props = [_][]const u8{ "value", "status", "height", "width" };
+const progress_statuses = [_][]const u8{ "neutral", "info", "success", "warning", "danger" };
+
+/// `<Progress value={0.4} />`, or `<Progress />` for a task under way: `kit`
+/// draws both, the second sweeping until a value is given. `status` colours
+/// it, `height` sizes the bar and `width` its room.
 pub fn progress(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
-    const v = j.prop("value") orelse return e.x.fail(j.line, "<Progress> needs value={{…}}", .{});
-    const width = if (j.prop("width")) |w|
-        try std.fmt.allocPrint(e.x.a, ".{{ .px = {s} }}", .{try emit.expr(e, w)})
-    else
-        ".fill";
-    try e.line("ui.progress(c, {s}, {s});", .{ try emit.expr(e, v), width });
+    try unknownProps(e, j, &progress_props, "value, status, height and width", "say width={200} instead");
+    if (j.children.len > 0) return e.x.fail(j.line, "a <Progress> is empty: it draws the bar", .{});
+    var fields: std.ArrayList([]const u8) = .empty;
+    // How far along, from 0 to 1; nothing at all is the bar under way.
+    const value = if (j.prop("value")) |v| blk: {
+        _ = emit.typeOf(e, v) orelse return e.x.fail(v.line, "value is how far along: value={{0.4}}", .{});
+        // A signal's own Zig type says whether it is already a float; an `i32`
+        // (`0.4` is not one) is turned into one here.
+        const zig: []const u8 = switch (v.kind) {
+            .decimal => "f32",
+            .call => if (v.kind.call.callee.kind == .ident) (e.signal(v.kind.call.callee.kind.ident) orelse return e.x.fail(v.line, "value is how far along: value={{0.4}}", .{})).zig_type else "",
+            else => "",
+        };
+        const text = try emit.expr(e, v);
+        break :blk if (zig.len > 0 and zig[0] == 'f')
+            try std.fmt.allocPrint(e.x.a, "@as(f32, {s})", .{text})
+        else
+            try std.fmt.allocPrint(e.x.a, "@as(f32, @floatFromInt({s}))", .{text});
+    } else "null";
+    if (j.prop("status")) |v| {
+        const at = try nameOf(e, v, "status", &progress_statuses, "neutral, info, success, warning or danger");
+        try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".status = .{s}", .{at}));
+    }
+    try numberField(e, j, "height", "height", "6", &fields);
+    if (j.prop("width")) |v| {
+        _ = try numberOf(e, v, "width");
+        try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".width = .{{ .px = {s} }}", .{try emit.expr(e, v)}));
+    }
+    e.uses_kit = true;
+    try e.line("kit.progress(c, {s}, {s});", .{ value, try emit_jsx_mod.structLiteral(e.x.a, fields.items) });
 }
 
 pub fn icon(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {

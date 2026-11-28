@@ -87,6 +87,12 @@ idle app runs no JavaScript, no engine and no GC.
       narrows, the arrow keys and Return, and the chosen place in the whole
       list. The highlight and the open flag live in `c.state`, keyed by the
       node.
+- [x] **Progress and slides** — `Progress` moves to `kit.progress`, so it has
+      a `status`, a `height`, and the indeterminate bar for a task under way
+      (no `value` at all); an `i32` value is turned into the `f32` the widget
+      takes. `Carousel` draws a previous/next button and a dot per slide
+      under whatever the view drew, writes the number signal itself, and
+      wraps at the ends with `loop` (or stops without it).
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

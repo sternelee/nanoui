@@ -19,7 +19,7 @@
 | Avatar / AvatarGroup | `Avatar` / `AvatarGroup` | `kit.avatar` / `kit.avatarGroup` |
 | Tabs | `Tabs` | `kit.tabs`：underline/pill/segmented/outline/glass |
 | Pagination | `Pagination` | `kit.pagination` |
-| Progress | `Progress` | 缺 status / indeterminate |
+| Progress | `Progress` | `kit.progress`：status、height、无值时 indeterminate |
 | Input | `TextField` | 含 multiline |
 | Collapsible / Accordion | `Collapsible` / `Accordion` | `kit.collapsible` / `kit.accordion`：`open` 指针 + children |
 | Dialog / Sheet | `Dialog` / `Sheet` | `kit.dialog` / `kit.sheet`：`onOk`/`onCancel` 拿到 Result |
@@ -29,6 +29,7 @@
 | Table | `Table` / `TableRow` / `TableCell` | nanoui 无表格控件：布局 + 表格角色 |
 | Command | `Command` | 搜索框 + 过滤列表，回调给原始索引 |
 | Combobox | `Combobox` | `kit.picker`：过滤 + 高亮 + 方向键 + 回车 |
+| Carousel | `Carousel` | 箭头 + 点 + 循环；幻灯片内容由 app 按信号画 |
 
 ## 接下来：kit 已就绪
 
@@ -43,9 +44,7 @@
 | DataTable（可排序/可调整列） | `Table` 只有布局与角色，没有数据模型 |
 | 虚拟列表 Combobox | `kit.picker` 的虚拟化还没接（现在是整列画出） |
 | OtpInput | 多格焦点管理 |
-| Carousel | 偏移 + 手势 |
 | List（虚拟列表） | `ui.list` 已有，编译器的 `.map` 还没有长列表优化（TODO #4） |
-| Progress indeterminate | `kit.progress(value: ?f32)` 已有，tsx 允许省略 `value` 即可 |
 
 ## 暂不实现：框架层缺口
 

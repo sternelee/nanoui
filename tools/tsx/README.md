@@ -130,7 +130,7 @@ function App() {
   `RadioGroup`, `NumberInput`, `Avatar`, `AvatarGroup`, `Tabs`,
   `Pagination`, `Collapsible`, `Accordion`, `Dialog`, `Sheet`, `Toaster`,
   `Tooltip`, `Menu`, `Popover`, `Tree`, `TreeItem`, `Table`, `TableRow`,
-  `TableCell`, `Command` and `Combobox`. A
+  `TableCell`, `Command`, `Combobox` and `Carousel`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -307,6 +307,17 @@ function App() {
   them keeps one set each. The ids are the items' places in the whole list,
   so a highlight follows its item as the list narrows, and `onSelect` is given
   that place; [`empty`] is the words shown when nothing matches.
+- **Progress and slides**: `<Progress value={0.4} status="success" height={8}
+  width={240} />` is how far along `kit` draws it, and `<Progress />` with no
+  value is the bar for a task under way, sweeping until it is given one. A
+  value that is an `i32` is turned into the `f32` the widget takes; one that
+  is already a float is passed as it is. `<Carousel value={slide()} count={3}
+  loop>…</Carousel>` draws the chrome of a set — a previous and a next
+  button, and a dot for each — under whatever the view drew for the slide its
+  signal holds, and writes that signal itself, wrapping at the ends when it
+  loops and stopping there when it does not. `dots={false}` and
+  `arrows={false}` take either part away; the slide stays the app's:
+  `{slide() === 0 && <Text>One</Text>}`.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.

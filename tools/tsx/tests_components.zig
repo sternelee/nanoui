@@ -386,7 +386,7 @@ test "an element that is not one names the ones there are" {
         "  return <Branch label=\"src\" />;\n" ++
         "}", "test.tsx"));
     try testing.expect(has(x.msg, "no component named 'Branch'"));
-    try testing.expect(has(x.msg, "Tree, TreeItem, Table, TableRow, TableCell and Command"));
+    try testing.expect(has(x.msg, "TableCell, Command, Combobox and Carousel"));
 }
 
 const combo_head = "import { signal, Combobox } from \"nanoui\";\n";
@@ -446,4 +446,94 @@ test "a Combobox refuses what it cannot draw, by name" {
         "  return <Combobox items={[\"A\"]} value={q()} open={true} />;\n" ++
         "}\n", "test.tsx"));
     try testing.expect(has(x.msg, "<Combobox> takes items, value, placeholder, width, onSelect and empty"));
+}
+
+test "a Progress is how far along, or a bar under way when it is not told" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { signal, Progress } from \"nanoui\";\n";
+    const given = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  const done = signal(0.4);\n" ++
+        "  return <Progress value={done()} status=\"success\" height={8} width={240} />;\n" ++
+        "}\n", "test.tsx");
+    // A signal already a float is passed as it is; an `i32` is turned into one.
+    try testing.expect(has(given, "kit.progress(c, @as(f32, s.done), .{ .status = .success, .height = 8, .width = .{ .px = 240 } });"));
+    const count = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  const n = signal(3);\n" ++
+        "  return <Progress value={n()} />;\n" ++
+        "}\n", "test.tsx");
+    try testing.expect(has(count, "kit.progress(c, @as(f32, @floatFromInt(s.n)), .{});"));
+    // No value at all is the bar for a task under way.
+    const under = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Progress />;\n" ++
+        "}\n", "test.tsx");
+    try testing.expect(has(under, "kit.progress(c, null, .{});"));
+    // And the three refusals.
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Progress status=\"loud\" />;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "'loud' is not a status: neutral, info, success, warning or danger"));
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Progress class=\"w-full\" />;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "'class' on a <Progress>: say width={200} instead"));
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Progress>half</Progress>;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "a <Progress> is empty: it draws the bar"));
+}
+
+test "a Carousel writes its own slide, wrapping at the ends when it loops" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { signal, Text, Carousel } from \"nanoui\";\n";
+    const loops = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  const slide = signal(0);\n" ++
+        "  return <Carousel value={slide()} count={3} loop>\n" ++
+        "    {slide() === 0 && <Text>One</Text>}\n" ++
+        "  </Carousel>;\n" ++
+        "}\n", "test.tsx");
+    // The slide is the view's, drawn above the chrome.
+    try testing.expect(has(loops, "if (s.slide == 0) {"));
+    try testing.expect(has(loops, "kit.iconButton(c, \"chevron.left\""));
+    try testing.expect(has(loops, "kit.iconButton(c, \"chevron.right\""));
+    try testing.expect(has(loops, "for (0..@as(usize, @intCast(3))) |at"));
+    try testing.expect(has(loops, "ui.pressable(c, .{ .width = .{ .px = 6 }"));
+    try testing.expect(has(loops, "c.end();"));
+    // A loop wraps: past the last is the first again, and back from the first.
+    try testing.expect(has(loops, "if (s.slide + 1 < @as(i32, @intCast(3))) s.slide + 1 else 0"));
+    try testing.expect(has(loops, "if (s.slide > 0) s.slide - 1 else @as(i32, @intCast(3)) - 1"));
+    // Without it, both ends stop.
+    const clamps = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  const slide = signal(0);\n" ++
+        "  return <Carousel value={slide()} count={3} dots={false} />;\n" ++
+        "}\n", "test.tsx");
+    try testing.expect(has(clamps, "@min(s.slide + 1, @as(i32, @intCast(3)) - 1)"));
+    try testing.expect(has(clamps, "@max(0, s.slide - 1)"));
+    // Its parts can be turned off, and with both off it draws nothing.
+    try testing.expect(!has(clamps, "ui.pressable(c,"));
+    const bare = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  const slide = signal(0);\n" ++
+        "  return <Carousel value={slide()} count={3} dots={false} arrows={false} />;\n" ++
+        "}\n", "test.tsx");
+    try testing.expect(!has(bare, "chevron.right"));
+    try testing.expect(!has(bare, "ui.pressable(c,"));
+    // And what it cannot do says so.
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  const slide = signal(0);\n" ++
+        "  return <Carousel value={slide()} />;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "a <Carousel> needs count={3}: how many slides there are"));
 }
