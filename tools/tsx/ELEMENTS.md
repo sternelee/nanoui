@@ -24,13 +24,13 @@
 | Collapsible / Accordion | `Collapsible` / `Accordion` | `kit.collapsible` / `kit.accordion`：`open` 指针 + children |
 | Dialog / Sheet | `Dialog` / `Sheet` | `kit.dialog` / `kit.sheet`：`onOk`/`onCancel` 拿到 Result |
 | Toast | `Toaster` + `toast(…)` | `kit.toast.Toaster` 住在 `State` 里，只在用到的文件生成 |
+| Tooltip / Menu / Popover | `Tooltip` / `Menu` / `Popover` | 包装式触发器：包住的那一个元素就是锚点 |
 
 ## 接下来：kit 已就绪
 
 | nsh | 映射 | 缺口 |
 |---|---|---|
-| Popover / Menu / Tooltip | `kit.overlay` | 需要「触发器 interaction」的概念，TSX 里得先有 `ref` 或 trigger 子元素 |
-| Link | `ui.button` ghost | 打开 URL 的框架入口 |
+| Link | `ui.button` ghost | 打开 URL 的框架入口（框架里还没有） |
 
 ## 能拼，但需要新机制
 

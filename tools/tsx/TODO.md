@@ -62,6 +62,14 @@ idle app runs no JavaScript, no engine and no GC.
       a file that uses one, created with `init`'s allocator and freed by
       `deinit`; `scan` walks the tree first, so `State` knows before it is
       written. A file without toasts generates the same Zig it did before.
+- [x] **Anchored to their trigger** — `Tooltip`, `Menu` and `Popover` wrap the
+      one element they hold in a box, take that box's `Interaction`, and place
+      themselves against it, so no `ref` is needed and a click still reaches
+      the child. `Menu`'s `items` are object literals of `kit.MenuItem`,
+      written out (an array of structs has no `ast.Type`, so they have an
+      emitter of their own), and `Popover`'s `content` is the one place an
+      element is written as a value — handled at that prop, not in
+      `emit_expr`, which still refuses it everywhere else.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,
@@ -99,6 +107,12 @@ idle app runs no JavaScript, no engine and no GC.
 ## Next
 
 In the order that keeps the biggest screens unblocked.
+
+`examples/tsx/generated.zig` is at 591 of the 600 lines `zig build lines`
+allows: the next element does not fit. Either the compiler learns to read a
+component from another `.tsx` (it reads only `./x.zig` beside the view
+today), or the example shows less. `Menu` and `Popover` are built and
+tested but not in the example for that reason.
 
 The element set is being widened toward nsh (see [nsh.dev/elements](https://nsh.dev/elements)).
 **[ELEMENTS.md](ELEMENTS.md)** maps each of its elements to what nanoui has,

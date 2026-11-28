@@ -1,4 +1,4 @@
-import { signal, View, Row, Column, Text, Button, Spacer, Divider, Badge, TextField, Checkbox, Select, RadioGroup, NumberInput, Image, Svg, Avatar, AvatarGroup, Collapsible, Dialog, Sheet, Toaster } from "nanoui";
+import { signal, View, Row, Column, Text, Button, Spacer, Divider, Badge, TextField, Checkbox, Select, RadioGroup, NumberInput, Image, Svg, Avatar, AvatarGroup, Collapsible, Dialog, Sheet, Toaster, Tooltip } from "nanoui";
 
 // A screen in TSX, compiled to Zig ahead of time: no JavaScript runs in the app.
 // A record is an interface; a signal that holds a list owns its memory; a
@@ -27,7 +27,9 @@ function Toolbar({ title, left, onClear }: { title: string; left: number; onClea
       <Text class="text-lg font-semibold text-gray-900">{title}</Text>
       <Spacer />
       <AvatarGroup names={["Ada", "Bob", "Cy", "Dee"]} size={22} max={3} />
-      <Button variant="ghost" onPress={onClear}>Clear all</Button>
+      <Tooltip text="Remove every task" placement="bottom" delay={0.35}>
+        <Button variant="ghost" onPress={onClear}>Clear all</Button>
+      </Tooltip>
       <Badge color="blue-600">{left} left</Badge>
     </Row>
   );

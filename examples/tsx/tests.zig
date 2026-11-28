@@ -108,7 +108,11 @@ const Handwritten = struct {
         ui.text(c, "Tasks", .{ .size = 18, .weight = .semibold, .color = ui.Color.hex(0x111827) });
         ui.spacer(c);
         kit.avatarGroup(c, &.{ "Ada", "Bob", "Cy", "Dee" }, .{ .size = 22, .max = 3 });
+        const tip = ui.div(c).row();
+        const over = tip.interaction();
         if (ui.button(c, "Clear all", .{ .variant = .ghost }).clicked) s.confirm = true;
+        tip.end();
+        kit.tooltip(c, over, "Remove every task", .{ .placement = .bottom, .delay = 0.35 });
         _ = ui.badge(c, c.print("{d} left", .{open_count}), ui.Color.hex(0x2563eb));
 
         const entry = ui.div(c).row().itemsCenter().gap(8);
@@ -521,4 +525,23 @@ test "a toast says what happened, and goes by itself" {
     try testing.expectEqual(@as(usize, 0), g.tasks.len);
     try testing.expect(t.hasText("Cleared"));
     try testing.expect(t.hasText("Every task is gone."));
+}
+
+test "a tooltip names what the pointer rests on" {
+    var g = generated.State.init(testing.allocator);
+    defer g.deinit();
+    var t: ui.Tester = undefined;
+    try t.init(testing.allocator, .init(&g, generated.view), .{ .width = 560, .height = 420 });
+    defer t.deinit();
+
+    // Nothing until the pointer has rested on the button for the delay.
+    try testing.expect(!t.hasText("Remove every task"));
+    try t.hoverText("Clear all");
+    t.settle(60);
+    try testing.expect(t.hasText("Remove every task"));
+
+    // Away, and the label goes.
+    t.moveTo(400, 300);
+    t.settle(60);
+    try testing.expect(!t.hasText("Remove every task"));
 }

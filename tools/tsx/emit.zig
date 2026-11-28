@@ -90,6 +90,8 @@ pub const Ids = struct {
     accordion: usize = 0,
     dialog: usize = 0,
     sheet: usize = 0,
+    menu: usize = 0,
+    popover: usize = 0,
 };
 
 /// `onToggle={() => …}` given to a component: a function the component calls.

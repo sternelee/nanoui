@@ -128,7 +128,8 @@ function App() {
   `Spacer`, `Divider`, `Badge`, `Progress`, `Kbd`, `Icon`, `Image`, `Svg`,
   `TextField`, `Checkbox`, `Toggle`, `Slider`, `Segmented`, `Select`,
   `RadioGroup`, `NumberInput`, `Avatar`, `AvatarGroup`, `Tabs`,
-  `Pagination`, `Collapsible`, `Accordion`, `Dialog`, `Sheet` and `Toaster`. A
+  `Pagination`, `Collapsible`, `Accordion`, `Dialog`, `Sheet`, `Toaster`,
+  `Tooltip`, `Menu` and `Popover`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -232,6 +233,37 @@ function App() {
   `kit.toast.Toaster`, added only to a file that uses one, and freed by
   `deinit`; one pushed in a file with no `<Toaster>` still compiles, and is
   simply never drawn.
+- **Things anchored to what opens them**: `Tooltip`, `Menu` and `Popover`
+  wrap their trigger — the one element they hold — in a box of their own,
+  take that box's `Interaction`, and place themselves against it. A click
+  still reaches the child: the framework's hot node is the innermost one.
+
+  ```tsx
+  <Tooltip text="Remove every task" placement="bottom" delay={0.35}>
+    <Button variant="ghost" onPress={onClear}>Clear all</Button>
+  </Tooltip>
+
+  <Menu open={tools()} placement="bottom-end" width={190}
+        items={[{ label: "Mark all done" }, { separator: true }, { label: "Clear all", danger: true }]}
+        onSelect={(i) => …}>
+    <Button variant="ghost">More</Button>
+  </Menu>
+
+  <Popover open={about()} placement="bottom-end" width={240}
+           content={<Column class="gap-1"><Text class="text-sm">Tasks</Text></Column>}>
+    <Button variant="ghost">About</Button>
+  </Popover>
+  ```
+
+  `Tooltip` takes `text`, `placement` and `delay` (seconds, a decimal) and
+  waits for the pointer to rest. `Menu` and `Popover` take `open`, and a
+  click on the trigger flips the signal themselves; `Menu` also takes
+  `items` — an array of `{ label, icon, shortcut, danger, disabled,
+  separator }` object literals, written out — and `onSelect`, given the index
+  chosen. `Popover` takes `content`, which is the one place an element is
+  written as a value, and is drawn inside the panel. `placement` is one of
+  `top`, `bottom`, `left`, `right` and their `-start`/`-end` forms. All three
+  refuse `class`, an unknown prop, and anything but one element to wrap.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -349,11 +381,11 @@ root that fills the window says `w-full h-full`.
 | `emit_pickers.zig` | the pickers: `Select`, `RadioGroup` and `NumberInput`, and the options they share |
 | `emit_display.zig` | `Avatar` and `AvatarGroup` |
 | `emit_nav.zig` | `Tabs`, `Pagination`, `Collapsible` and `Accordion` |
-| `emit_overlay.zig` | `Dialog` and `Sheet` |
+| `emit_overlay.zig` | `Dialog`, `Sheet`, and the three that wrap their trigger: `Tooltip`, `Menu`, `Popover` |
 | `emit_toast.zig` | `<Toaster>` and `toast(…)`, and the `State` field they need |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
-| `tests.zig` | the compiler's own tests; `tests_lang.zig`, `tests_pickers.zig`, `tests_kit.zig` and `tests_toast.zig` hold later features |
+| `tests.zig` | the compiler's own tests; `tests_lang.zig`, `tests_pickers.zig`, `tests_kit.zig`, `tests_toast.zig` and `tests_overlay.zig` hold later features |
 | `ELEMENTS.md` | nsh's element set mapped to what nanoui has, and what each gap needs |
 | `TODO.md` | what is done, what is next, and what a change must leave behind |
 | `harness.zig` | what those tests share: an arena, its context, a substring check |
