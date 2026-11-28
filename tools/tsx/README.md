@@ -133,7 +133,8 @@ function App() {
   `TableCell`, `Command`, `Combobox`, `Carousel`, `Scroll`, `SafeArea`,
   `Toolbar`, `TitleBar`, `TextView`, `Link`, `HoverCard`, `OtpInput` and
   `AlertDialog`, `Calendar`, `DatePicker`, `TimeField`, `DataTable` and
-  `ColorPicker`, `If`, `Each`, `List`, `Overlay`, `Plot` and `DiffView`. A
+  `ColorPicker`, `If`, `Each`, `List`, `Overlay`, `Plot`, `DiffView`, `Canvas`, `Rect`, `Line`, `Circle` and
+  `Ring`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -382,6 +383,14 @@ function App() {
   It is a longest-common-subsequence over lines, computed for the frame; past
   two thousand lines either way it stops comparing and shows the two texts as
   one block each. One column: `split` is refused.
+- **A picture, drawn**: a painter is a closure and a TSX view cannot hold
+  one, so a picture here is a *scene*: `<Canvas width={220} height={120}>…</Canvas>`
+  is one `ui.canvas` leaf, and each child draws into it in the order written —
+  `<Rect x y width height radius color />`, `<Line from={[x, y]} to={[x, y]}
+  width color />`, `<Circle x y radius color />`, `<Ring x y radius width
+  color />`. A `color` is a name from the same table `<Svg>` reads; a shape
+  without one draws in the theme's foreground, and a shape outside a
+  `<Canvas>` is refused by name.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -508,6 +517,7 @@ root that fills the window says `w-full h-full`.
 | `emit_data.zig` | `DataTable` (columns checked against the row's record) and `ColorPicker` |
 | `emit_flow.zig` | `If` and `Each` |
 | `emit_rows.zig` | `List`, a virtualised column whose row is an arrow |
+| `emit_canvas.zig` | `Canvas` and the shapes drawn into it |
 | `emit_data.zig` … `plot`, `diffView` | `Plot` over `kit.plot`, and `DiffView` over `kit.diff` |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |

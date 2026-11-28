@@ -127,6 +127,9 @@ idle app runs no JavaScript, no engine and no GC.
       view) and `DiffView` over it. A split view is refused by name, and a
       text past two thousand lines is shown as one block each way rather than
       compared.
+- [x] **A picture, drawn** — `Canvas` over `ui.canvas`, with `Rect`, `Line`,
+      `Circle` and `Ring` as its children. A painter is a closure the view
+      cannot hold, so the picture is a scene of shapes drawn in order.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

@@ -178,6 +178,9 @@ pub const Emit = struct {
     generic: bool = false,
     /// How the state's type is written: `State`, or `S` in a generic unit.
     st: []const u8 = "State",
+    /// The `<Canvas>` a shape is being drawn into, while its children are
+    /// written: the name of the canvas local, so a shape knows where to draw.
+    canvas: ?[]const u8 = null,
     /// The components another file holds, by the module they are called
     /// through (`board.TaskRow`).
     external: std.StringHashMapUnmanaged([]const u8) = .{},
