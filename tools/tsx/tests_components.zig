@@ -388,3 +388,62 @@ test "an element that is not one names the ones there are" {
     try testing.expect(has(x.msg, "no component named 'Branch'"));
     try testing.expect(has(x.msg, "Tree, TreeItem, Table, TableRow, TableCell and Command"));
 }
+
+const combo_head = "import { signal, Combobox } from \"nanoui\";\n";
+
+test "a Combobox is a field over a filtered list, its highlight in the context" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const out = try compiler.compile(&x, combo_head ++
+        "function App() {\n" ++
+        "  const q = signal(\"\");\n" ++
+        "  const at = signal(0);\n" ++
+        "  return <Combobox items={[\"Ada\", \"Bob\"]} value={q()} placeholder=\"Assign\" width={220}\n" ++
+        "                   onSelect={(i) => at.set(i)} />;\n" ++
+        "}\n", "test.tsx");
+    // The field, and the two flags the list keeps for itself: whether it
+    // shows, and the highlight's place. Both are keyed by the node.
+    try testing.expect(has(out, "const shows"));
+    try testing.expect(has(out, "c.state(bool, \"combobox_open\")"));
+    try testing.expect(has(out, "c.state(?kit.picker.Id, \"combobox_active\")"));
+    try testing.expect(has(out, "ui.textField(c, &s.q, .{ .placeholder = \"Assign\", .width = .{ .px = 220 } })"));
+    // The ids are the items' places in the whole list, so the highlight
+    // follows its item as the list narrows.
+    try testing.expect(has(out, "var ids"));
+    try testing.expect(has(out, ".len]kit.picker.Id = undefined"));
+    try testing.expect(has(out, "if (tsxIndexOf(tsxLower(c, item"));
+    try testing.expect(has(out, "_ = kit.picker.reconcile(active"));
+    // The keys, taken from the field so it does not also see them.
+    try testing.expect(has(out, "if (kit.picker.keys(c, .{ .consume = true })) |intent"));
+    try testing.expect(has(out, ".next => _ = kit.picker.step("));
+    try testing.expect(has(out, ".previous => _ = kit.picker.step("));
+    try testing.expect(has(out, ".dismiss => shows"));
+    // Return takes the one the highlight is on: the text becomes its label,
+    // the list shuts, and the handler is given its place in the whole list.
+    try testing.expect(has(out, "s.q.set(items"));
+    try testing.expect(has(out, "s.at = @as(i32, @intCast(id"));
+}
+
+test "a Combobox refuses what it cannot draw, by name" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    try testing.expectError(error.Syntax, compiler.compile(&x, combo_head ++
+        "function App() {\n" ++
+        "  return <Combobox items={[\"A\"]} value=\"a\" />;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "a Combobox's value is the signal it edits: value={name()}"));
+    try testing.expectError(error.Syntax, compiler.compile(&x, combo_head ++
+        "function App() {\n" ++
+        "  const q = signal(\"\");\n" ++
+        "  return <Combobox value={q()} />;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "<Combobox> needs items={[\"a\", \"b\"]}"));
+    try testing.expectError(error.Syntax, compiler.compile(&x, combo_head ++
+        "function App() {\n" ++
+        "  const q = signal(\"\");\n" ++
+        "  return <Combobox items={[\"A\"]} value={q()} open={true} />;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "<Combobox> takes items, value, placeholder, width, onSelect and empty"));
+}

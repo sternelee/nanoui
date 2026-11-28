@@ -307,3 +307,135 @@ pub fn command(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     e.indent -= 1;
     try e.line("}}", .{});
 }
+
+const combo_props = [_][]const u8{ "items", "value", "placeholder", "width", "onSelect", "empty" };
+
+/// `<Combobox items={["Ada", "Bob"]} value={q()} onSelect={(i) => …} />`: a
+/// field over a list that narrows as it is typed into, its highlight moved by
+/// the arrow keys and taken by Return — `kit.picker`'s behaviour, drawn here.
+/// The highlight is the context's, keyed by the node, so one field keeps its
+/// own and a list of them does not share.
+pub fn combobox(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try controls.refused(e, j, &combo_props, "items, value, placeholder, width, onSelect and empty", "say width={240} instead", "a <{s}> is empty: it draws its own field and list");
+    const s = try controls.boundSignal(e, j, "value", .string);
+    if (!s.text_buffer) return e.x.fail(j.line, "'{s}' is not a search box's buffer: it is bound with value={s}() where it is declared", .{ s.name, s.name });
+    const list = try pickers.named(e, j, "items", items_wording);
+    const nothing = try controls.words(e, j, "empty", "No matches") orelse "\"No matches\"";
+    var width: ?[]const u8 = null;
+    if (j.prop("width")) |v| {
+        _ = try controls.numberOf(e, v, "width");
+        width = try emit.expr(e, v);
+    }
+
+    e.uses_kit = true;
+    const items = try e.tempName("items");
+    const shows = try e.tempName("shows");
+    const active = try e.tempName("active");
+    const field = try e.tempName("field");
+    const query = try e.tempName("query");
+    const ids = try e.tempName("ids");
+    const shown = try e.tempName("shown");
+    const item = try e.tempName("item");
+    const at = try e.tempName("at");
+    const chosen = try e.tempName("id");
+    try e.line("{{", .{});
+    e.indent += 1;
+    try e.pushScope();
+    try e.line("const {s}: []const []const u8 = &.{{ {s} }};", .{ items, list });
+    // The list shows once the field is typed into, and goes when one is taken.
+    try e.line("const {s} = c.state(bool, \"combobox_open\");", .{shows});
+    try e.line("const {s} = c.state(?kit.picker.Id, \"combobox_active\");", .{active});
+    var fields: std.ArrayList([]const u8) = .empty;
+    if (j.prop("placeholder")) |v| {
+        try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".placeholder = {s}", .{try controls.stringProp(e, v, "placeholder")}));
+    }
+    if (width) |w| try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".width = .{{ .px = {s} }}", .{w}));
+    try e.line("const {s} = ui.textField(c, &s.{s}, {s});", .{ field, s.name, try emit_jsx_mod.structLiteral(e.x.a, fields.items) });
+    try e.line("if ({s}.changed) {s}.* = true;", .{ field, shows });
+    try e.line("const {s} = tsxLower(c, {s});", .{ query, try emit.signalRead(e.x.a, s) });
+    // The ids are the items' places in the whole list, so a highlight follows
+    // its item as the list narrows.
+    try e.line("var {s}: [{s}.len]kit.picker.Id = undefined;", .{ ids, items });
+    try e.line("var {s}: usize = 0;", .{shown});
+    try e.line("for ({s}, 0..) |{s}, {s}| {{", .{ items, item, at });
+    e.indent += 1;
+    try e.pushScope();
+    try e.line("if (tsxIndexOf(tsxLower(c, {s}), {s}) < 0) continue;", .{ item, query });
+    try e.line("{s}[{s}] = @intCast({s});", .{ ids, shown, at });
+    try e.line("{s} += 1;", .{shown});
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+    try e.line("_ = kit.picker.reconcile({s}, {s}[0..{s}], .first);", .{ active, ids, shown });
+
+    const write = try emit.signalWrite(e.x.a, s, try std.fmt.allocPrint(e.x.a, "{s}[@as(usize, @intCast({s}))]", .{ items, chosen }));
+    // The keys: only while the field has the focus, and taken so the text
+    // field does not also see them.
+    try e.line("if ({s}.focused) {{", .{field});
+    e.indent += 1;
+    try e.pushScope();
+    const intent = try e.tempName("intent");
+    try e.line("if (kit.picker.keys(c, .{{ .consume = true }})) |{s}| {{", .{intent});
+    e.indent += 1;
+    try e.line("switch ({s}) {{", .{intent});
+    e.indent += 1;
+    try e.line(".next => _ = kit.picker.step({s}, {s}[0..{s}], .next, .wrap),", .{ active, ids, shown });
+    try e.line(".previous => _ = kit.picker.step({s}, {s}[0..{s}], .previous, .wrap),", .{ active, ids, shown });
+    try e.line(".activate => if ({s}.*) |{s}| {{", .{ active, chosen });
+    e.indent += 1;
+    try e.line("{s};", .{write});
+    try e.line("{s}.* = false;", .{shows});
+    if (j.prop("onSelect")) |h| {
+        try emit.handlerWith(e, h, .{ .text = try std.fmt.allocPrint(e.x.a, "@as(i32, @intCast({s}))", .{chosen}), .ty = .number });
+    }
+    e.indent -= 1;
+    try e.line("}},", .{});
+    try e.line(".dismiss => {s}.* = false,", .{shows});
+    e.indent -= 1;
+    try e.line("}}", .{});
+    e.indent -= 1;
+    try e.line("}}", .{});
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+
+    // The list under the field, while it is open and has the focus.
+    try e.line("if ({s}.* and {s}.focused) {{", .{ shows, field });
+    e.indent += 1;
+    try e.pushScope();
+    const box = try e.tempName("d");
+    if (width) |w| {
+        try e.line("const {s} = ui.div(c).column().gap(1).p(3).rounded(8).bg(c.theme.surface).border(c.theme.border).w({s});", .{ box, w });
+    } else try e.line("const {s} = ui.div(c).column().gap(1).p(3).rounded(8).bg(c.theme.surface).border(c.theme.border);", .{box});
+    try e.line("defer {s}.end();", .{box});
+    try e.line("if ({s} == 0) ui.text(c, {s}, .{{ .color = c.theme.muted }});", .{ shown, nothing });
+    const row = try e.tempName("d");
+    const it = try e.tempName("it");
+    try e.line("for ({s}[0..{s}]) |{s}| {{", .{ ids, shown, chosen });
+    e.indent += 1;
+    try e.pushScope();
+    try e.line("kit.picker.rowKey(c, 0, {s});", .{chosen});
+    try e.line("const {s} = ui.div(c).row().wFull().itemsCenter().px(6).py(3).rounded(4).control();", .{row});
+    try e.line("const {s} = {s}.interaction();", .{ it, row });
+    try e.line("if ({s}.* != null and {s}.*.? == {s}) c.node({s}.index).style.background = c.theme.surface_hover;", .{ active, active, chosen, row });
+    try e.line("defer {s}.end();", .{row});
+    try e.line("ui.text(c, {s}[@as(usize, @intCast({s}))], .{{ .size = 13 }});", .{ items, chosen });
+    try e.line("if ({s}.clicked) {{", .{it});
+    e.indent += 1;
+    try e.line("{s};", .{write});
+    try e.line("{s}.* = false;", .{shows});
+    if (j.prop("onSelect")) |h| {
+        try emit.handlerWith(e, h, .{ .text = try std.fmt.allocPrint(e.x.a, "@as(i32, @intCast({s}))", .{chosen}), .ty = .number });
+    }
+    e.indent -= 1;
+    try e.line("}}", .{});
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+}

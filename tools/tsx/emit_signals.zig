@@ -51,7 +51,7 @@ fn walkStmt(e: *Emit, s: *ast.Stmt) diag.Error!void {
 fn walkExpr(e: *Emit, ex: *ast.Expr) diag.Error!void {
     switch (ex.kind) {
         .jsx => |j| {
-            if (eq(j.name, "TextField") or eq(j.name, "Command")) {
+            if (eq(j.name, "TextField") or eq(j.name, "Command") or eq(j.name, "Combobox")) {
                 if (j.prop("value")) |v| {
                     if (v.kind == .call and v.kind.call.callee.kind == .ident and v.kind.call.args.len == 0) {
                         try e.text_bound.put(e.x.a, v.kind.call.callee.kind.ident, {});

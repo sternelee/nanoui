@@ -130,7 +130,7 @@ function App() {
   `RadioGroup`, `NumberInput`, `Avatar`, `AvatarGroup`, `Tabs`,
   `Pagination`, `Collapsible`, `Accordion`, `Dialog`, `Sheet`, `Toaster`,
   `Tooltip`, `Menu`, `Popover`, `Tree`, `TreeItem`, `Table`, `TableRow`,
-  `TableCell` and `Command`. A
+  `TableCell`, `Command` and `Combobox`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -299,6 +299,14 @@ function App() {
   way a `TextField`'s is), shows the items that contain what it holds, and
   hands `onSelect` the index **in the original list** — or `empty` when
   nothing matches.
+- **A field over a list**: `<Combobox items={["Ada", "Bob"]} value={q()}
+  onSelect={(i) => …} />` narrows its items as it is typed into (case
+  insensitively), moves a highlight with the arrow keys, and takes the one it
+  is on with Return — `kit.picker`'s behaviour, drawn here. The highlight and
+  whether the list shows are the context's, keyed by the node, so a screen of
+  them keeps one set each. The ids are the items' places in the whole list,
+  so a highlight follows its item as the list narrows, and `onSelect` is given
+  that place; [`empty`] is the words shown when nothing matches.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -418,7 +426,7 @@ root that fills the window says `w-full h-full`.
 | `emit_nav.zig` | `Tabs`, `Pagination`, `Collapsible` and `Accordion` |
 | `emit_overlay.zig` | `Dialog`, `Sheet`, and the three that wrap their trigger: `Tooltip`, `Menu`, `Popover` |
 | `emit_toast.zig` | `<Toaster>` and `toast(…)`, and the `State` field they need |
-| `emit_components.zig` | `Tree`/`TreeItem`, `Table`/`TableRow`/`TableCell` and `Command` |
+| `emit_components.zig` | `Tree`/`TreeItem`, `Table`/`TableRow`/`TableCell`, `Command` and `Combobox` |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
 | `tests.zig` | the compiler's own tests; `tests_lang.zig`, `tests_pickers.zig`, `tests_kit.zig`, `tests_toast.zig` and `tests_overlay.zig` hold later features |

@@ -15,7 +15,7 @@ const overlay = @import("emit_overlay.zig");
 const toast = @import("emit_toast.zig");
 const components = @import("emit_components.zig");
 
-const Kind = enum { view, row, column, text, button, spacer, divider, badge, progress, kbd, icon, text_field, checkbox, toggle, slider, segmented, image, svg, select, radio_group, number_input, avatar, avatar_group, tabs, pagination, collapsible, accordion, dialog, sheet, menu, popover, toaster, tooltip, tree, tree_item, table, table_row, table_cell, command, custom };
+const Kind = enum { view, row, column, text, button, spacer, divider, badge, progress, kbd, icon, text_field, checkbox, toggle, slider, segmented, image, svg, select, radio_group, number_input, avatar, avatar_group, tabs, pagination, collapsible, accordion, dialog, sheet, menu, popover, toaster, tooltip, tree, tree_item, table, table_row, table_cell, command, combobox, custom };
 
 const Entry = struct { name: []const u8, kind: Kind };
 
@@ -35,11 +35,11 @@ const builtins = [_]Entry{
     .{ .name = "Pagination", .kind = .pagination },    .{ .name = "Collapsible", .kind = .collapsible },
     .{ .name = "Accordion", .kind = .accordion },      .{ .name = "Dialog", .kind = .dialog },
     .{ .name = "Sheet", .kind = .sheet },              .{ .name = "Toaster", .kind = .toaster },
-    .{ .name = "Tooltip", .kind = .tooltip },          .{ .name = "Menu", .kind = .menu },
-    .{ .name = "Popover", .kind = .popover },          .{ .name = "Tree", .kind = .tree },
-    .{ .name = "TreeItem", .kind = .tree_item },       .{ .name = "Table", .kind = .table },
-    .{ .name = "TableRow", .kind = .table_row },       .{ .name = "TableCell", .kind = .table_cell },
-    .{ .name = "Command", .kind = .command },
+    .{ .name = "Tooltip", .kind = .tooltip },          .{ .name = "Combobox", .kind = .combobox },
+    .{ .name = "Menu", .kind = .menu },                .{ .name = "Popover", .kind = .popover },
+    .{ .name = "Tree", .kind = .tree },                .{ .name = "TreeItem", .kind = .tree_item },
+    .{ .name = "Table", .kind = .table },              .{ .name = "TableRow", .kind = .table_row },
+    .{ .name = "TableCell", .kind = .table_cell },     .{ .name = "Command", .kind = .command },
 };
 
 fn kindOf(name: []const u8) Kind {
@@ -313,6 +313,7 @@ pub fn element(e: *emit.Emit, j: *ast.Jsx, inherited: style.TextBits) diag.Error
         .dialog => try overlay.dialog(e, j),
         .sheet => try overlay.sheet(e, j),
         .tooltip => try overlay.tooltip(e, j),
+        .combobox => try components.combobox(e, j),
         .menu => try overlay.menu(e, j),
         .popover => try overlay.popover(e, j),
         .toaster => try toast.toaster(e, j),

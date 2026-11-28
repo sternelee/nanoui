@@ -28,6 +28,7 @@
 | Tree | `Tree` / `TreeItem` | 递归 + 每节点自己的 `open`（`c.state`） |
 | Table | `Table` / `TableRow` / `TableCell` | nanoui 无表格控件：布局 + 表格角色 |
 | Command | `Command` | 搜索框 + 过滤列表，回调给原始索引 |
+| Combobox | `Combobox` | `kit.picker`：过滤 + 高亮 + 方向键 + 回车 |
 
 ## 接下来：kit 已就绪
 
@@ -40,7 +41,7 @@
 | nsh | 障碍 |
 |---|---|
 | DataTable（可排序/可调整列） | `Table` 只有布局与角色，没有数据模型 |
-| Combobox | `kit.picker` 有行为层（虚拟列表、输入法守卫），还没绑定 |
+| 虚拟列表 Combobox | `kit.picker` 的虚拟化还没接（现在是整列画出） |
 | OtpInput | 多格焦点管理 |
 | Carousel | 偏移 + 手势 |
 | List（虚拟列表） | `ui.list` 已有，编译器的 `.map` 还没有长列表优化（TODO #4） |

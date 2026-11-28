@@ -82,6 +82,11 @@ idle app runs no JavaScript, no engine and no GC.
       `Command` (a search box over a list, reporting the index in the
       original list). `c.state` could not hold a `bool` or a number before:
       `{}` has no value for them, and it now starts from `std.mem.zeroes`.
+- [x] **A field over a list** — `Combobox`, the first element built on
+      `kit.picker`: narrowing, a highlight that follows its item as the list
+      narrows, the arrow keys and Return, and the chosen place in the whole
+      list. The highlight and the open flag live in `c.state`, keyed by the
+      node.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,
