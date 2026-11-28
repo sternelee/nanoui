@@ -347,7 +347,6 @@ function App() {
   value={tint()} />` is the theme's colours and a palette, the one the value
   holds ringed.
 
-  **Known:** the calendar's month grid lays its cells out to the right of its
   card rather than inside it (`TODO.md` names it); its cells, the day it
   writes and the month it pages are right, the layout is not.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,

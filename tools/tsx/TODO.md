@@ -104,12 +104,10 @@ idle app runs no JavaScript, no engine and no GC.
       only when one is used), `DataTable` (columns naming fields of the row's
       record, checked at compile time), and `ColorPicker` (a `"#rrggbb"`
       string).
-- [ ] **The calendar's grid is laid out wrong**: its weekday row and day
-      cells draw to the right of their card instead of inside it, with the
-      cells spilling past the window. The cells, the day written and the
-      month paged are correct; only the boxes are. Reproduce with one
-      `<Calendar>` in a plain column — a fixed-size cell in a `row()` inside
-      a `column()` does not stack as it does elsewhere in the kit.
+- [x] **The calendar's grid** — fixed: a `defer box.end()` runs at the end of
+      its *block*, so the weekday row and the grid were nested inside the
+      title row (and the day cells inside the weekday row). Each box is closed
+      where its content ends, and the panel with the last week.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

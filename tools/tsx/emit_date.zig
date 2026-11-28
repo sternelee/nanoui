@@ -172,9 +172,8 @@ fn monthGrid(e: *emit.Emit, s: *emit.Signal, read: []const u8, close: ?[]const u
     // The panel: a month's name between two arrows, which page the month and
     // leave the value where it is.
     try e.line("const {s} = ui.div(c).column().p(8).gap(4).rounded(10).bg(c.theme.surface).border(c.theme.border).shadowMd();", .{panel});
-    try e.line("defer {s}.end();", .{panel});
     try e.line("const {s} = ui.div(c).row().itemsCenter().justifyBetween().gap(4);", .{head});
-    try e.line("defer {s}.end();", .{head});
+    // closed below, so what follows is a sibling, not a child
     try e.line("if (kit.iconButton(c, \"chevron.left\", .{{ .size = .sm }}).clicked) {{", .{});
     e.indent += 1;
     try e.line("{s}[1] -= 1;", .{cal});
@@ -198,11 +197,15 @@ fn monthGrid(e: *emit.Emit, s: *emit.Signal, read: []const u8, close: ?[]const u
     try e.line("}}", .{});
     e.indent -= 1;
     try e.line("}}", .{});
+    // The head is closed here, not by a `defer`: what follows is a sibling,
+    // and a `defer` would run only at the end of the enclosing block, nesting
+    // the weekday row and the grid inside the title row.
+    try e.line("{s}.end();", .{head});
     // The seven weekday initials, then six weeks under them, so a month that
     // starts on a Saturday keeps its columns.
     try e.line("const {s}: []const []const u8 = &.{{ \"S\", \"M\", \"T\", \"W\", \"T\", \"F\", \"S\" }};", .{names});
     try e.line("const {s} = ui.div(c).row().gap(2);", .{weekday});
-    try e.line("defer {s}.end();", .{weekday});
+    // closed below, so what follows is a sibling, not a child
     try e.line("for ({s}) |abbr| {{", .{names});
     e.indent += 1;
     const initial = try e.tempName("d");
@@ -211,9 +214,10 @@ fn monthGrid(e: *emit.Emit, s: *emit.Signal, read: []const u8, close: ?[]const u
     try e.line("ui.text(c, abbr, .{{ .size = 11, .color = c.theme.muted }});", .{});
     e.indent -= 1;
     try e.line("}}", .{});
+    try e.line("{s}.end();", .{weekday});
     try e.line("const {s} = tsxFirstWeekday({s}[0], {s}[1]);", .{ first, cal, cal });
     try e.line("const {s} = ui.div(c).column().gap(2);", .{grid});
-    try e.line("defer {s}.end();", .{grid});
+    // closed below, so what follows is a sibling, not a child
     try e.line("for (0..6) |row| {{", .{});
     e.indent += 1;
     try e.line("const {s} = ui.div(c).row().gap(2);", .{week});
@@ -245,6 +249,10 @@ fn monthGrid(e: *emit.Emit, s: *emit.Signal, read: []const u8, close: ?[]const u
     try e.line("}}", .{});
     e.indent -= 1;
     try e.line("}}", .{});
+    // The grid and the panel are closed once the six weeks are drawn: inside
+    // the loop they would be popped on the first one.
+    try e.line("{s}.end();", .{grid});
+    try e.line("{s}.end();", .{panel});
 }
 
 /// The string signal a `<Calendar>` or a `<DatePicker>` holds its day in. A
