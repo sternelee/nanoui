@@ -28,6 +28,7 @@ pub const KbdOptions = kbd_mod.Options;
 pub const KbdSize = kbd_mod.Size;
 
 const display = @import("display.zig");
+const plot_mod = @import("plot.zig");
 pub const tag = display.tag;
 pub const badge = display.badge;
 pub const avatar = display.avatar;
@@ -65,6 +66,11 @@ pub const Toaster = toast.Toaster;
 /// Picker behaviour without presentation: stable-id highlight, row keys,
 /// an input-method guard and key intents (`kit.picker.step`, `keys`).
 pub const picker = @import("picker.zig");
+/// Charts: a grid, and a line, an area, bars or dots in it.
+pub const plot = plot_mod.plot;
+pub const PlotSeries = plot_mod.Series;
+pub const PlotKind = plot_mod.Kind;
+pub const PlotOptions = plot_mod.Options;
 
 const nav = @import("nav.zig");
 pub const tabs = nav.tabs;
@@ -182,4 +188,5 @@ test {
     _ = @import("tests_timeline.zig");
     _ = @import("kbd.zig");
     _ = @import("picker.zig");
+    _ = @import("tests_plot.zig");
 }
