@@ -1,4 +1,4 @@
-import { signal, Row, Column, Text, Button, Spacer, Divider, TextField, Checkbox, Select, RadioGroup, NumberInput, Svg, Collapsible, Dialog, Sheet, Toaster } from "nanoui";
+import { signal, Row, Column, Text, Button, Spacer, Divider, TextField, Checkbox, Select, RadioGroup, NumberInput, Svg, Collapsible, Dialog, Sheet, Toaster, Popover, Menu } from "nanoui";
 import { Task, Priority, Filter, Toolbar, TaskList } from "./Board";
 
 // A screen in TSX, compiled to Zig ahead of time: no JavaScript runs in the app.
@@ -22,6 +22,10 @@ function App() {
   const confirm = signal(false);
   const summary = signal(true);
   const detail = signal(false);
+  // What the second row's two overlays hold: the panel that says what this
+  // screen is, and the menu of things to do with every task.
+  const about = signal(false);
+  const tools = signal(false);
 
   // A count by hand: a while loop over the list.
   let open_count = 0;
@@ -62,6 +66,24 @@ function App() {
         <Select value={filter()} options={["all", "open", "done"]} width={130} />
         <Select value={owner()} options={["Ada", "Bob", "Cy"]} width={90} />
         <Checkbox checked={show_done()}>Show done</Checkbox>
+        <Spacer />
+        <Popover open={about()} placement="bottom-end" width={240}
+                 content={<Column class="gap-1 p-1">
+                            <Text class="text-sm text-gray-900">Tasks</Text>
+                            <Text class="text-xs text-gray-500">A screen compiled from TSX to Zig.</Text>
+                            <Text class="text-xs text-gray-500">No JavaScript runs in the app.</Text>
+                          </Column>}>
+          <Button variant="ghost" onPress={() => about.set(!about())}>About</Button>
+        </Popover>
+        <Menu open={tools()} placement="bottom-end" width={190}
+              items={[{ label: "Mark all done" }, { label: "Undo all" }, { separator: true }, { label: "Clear all", danger: true }]}
+              onSelect={(i) => {
+                if (i === 0) tasks.update((list) => list.map((x) => ({ ...x, done: true })));
+                if (i === 1) tasks.update((list) => list.map((x) => ({ ...x, done: false })));
+                if (i === 3) confirm.set(true);
+              }}>
+          <Button variant="ghost" onPress={() => tools.set(!tools())}>More</Button>
+        </Menu>
       </Row>
       {tasks().length === 0
         ? <Column class="w-full items-center gap-2 py-6">

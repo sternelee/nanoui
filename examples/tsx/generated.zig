@@ -21,6 +21,8 @@ const Collapsible = nanoui.Collapsible;
 const Dialog = nanoui.Dialog;
 const Sheet = nanoui.Sheet;
 const Toaster = nanoui.Toaster;
+const Popover = nanoui.Popover;
+const Menu = nanoui.Menu;
 const Board = @import("Board.zig").parts(State);
 pub const Task = Board.Task;
 pub const Priority = Board.Priority;
@@ -53,6 +55,8 @@ pub const State = struct {
     confirm: bool = false,
     summary: bool = true,
     detail: bool = false,
+    about: bool = false,
+    tools: bool = false,
     retired: std.ArrayList(Retired) = .empty,
 
     pub fn init(gpa: std.mem.Allocator) State {
@@ -289,11 +293,80 @@ pub fn App(s: *State, c: *ui.Context) void {
             {
                 _ = ui.checkbox(c, "Show done", &s.show_done);
             }
+            ui.spacer(c);
+            {
+                const pop10 = ui.div(c).row();
+                const over11 = pop10.interaction();
+                {
+                    const it12 = ui.button(c, "About", .{ .variant = .ghost });
+                    if (it12.clicked) {
+                        s.about = !(s.about);
+                    }
+                }
+                pop10.end();
+                if (over11.clicked) s.about = !s.about;
+                if (kit.popover(c, "tsx_popover_0", &s.about, over11.rect, .{ .placement = .bottom_end, .width = 240 })) |pop13| {
+                    defer pop13.end();
+                    {
+                        const d14 = ui.div(c).column().gap(4).p(4);
+                        defer d14.end();
+                        ui.text(c, tsxStr(c, "Tasks"), .{ .size = 14, .color = ui.Color.hex(0x111827) });
+                        ui.text(c, tsxStr(c, "A screen compiled from TSX to Zig."), .{ .size = 12, .color = ui.Color.hex(0x6b7280) });
+                        ui.text(c, tsxStr(c, "No JavaScript runs in the app."), .{ .size = 12, .color = ui.Color.hex(0x6b7280) });
+                    }
+                }
+            }
+            {
+                const mnu15 = ui.div(c).row();
+                const over16 = mnu15.interaction();
+                {
+                    const it17 = ui.button(c, "More", .{ .variant = .ghost });
+                    if (it17.clicked) {
+                        s.tools = !(s.tools);
+                    }
+                }
+                mnu15.end();
+                if (over16.clicked) s.tools = !s.tools;
+                const items18: []const kit.MenuItem = &.{ .{ .label = "Mark all done" }, .{ .label = "Undo all" }, .{ .separator = true }, .{ .label = "Clear all", .danger = true } };
+                if (kit.menu(c, "tsx_menu_0", &s.tools, over16.rect, items18, .{ .placement = .bottom_end, .width = 190 })) |at19| {
+                    {
+                        if (@as(i32, @intCast(at19)) == 0) {
+                            s.setTasks((blk: {
+                                var blk_l: std.ArrayList(Task) = .empty;
+                                for (s.tasks) |x| {
+                                    blk_l.append(c.alloc(), (blk3: {
+                                        var v = x;
+                                        v.done = true;
+                                        break :blk3 v;
+                                    })) catch {};
+                                }
+                                break :blk blk_l.items;
+                            }));
+                        }
+                        if (@as(i32, @intCast(at19)) == 1) {
+                            s.setTasks((blk: {
+                                var blk_l: std.ArrayList(Task) = .empty;
+                                for (s.tasks) |x| {
+                                    blk_l.append(c.alloc(), (blk3: {
+                                        var v = x;
+                                        v.done = false;
+                                        break :blk3 v;
+                                    })) catch {};
+                                }
+                                break :blk blk_l.items;
+                            }));
+                        }
+                        if (@as(i32, @intCast(at19)) == 3) {
+                            s.confirm = true;
+                        }
+                    }
+                }
+            }
         }
         if (@as(i32, @intCast(s.tasks.len)) == 0) {
             {
-                const d10 = ui.div(c).column().wFull().itemsCenter().gap(8).py(24);
-                defer d10.end();
+                const d20 = ui.div(c).column().wFull().itemsCenter().gap(8).py(24);
+                defer d20.end();
                 _ = ui.svg(c, .{ .key = "./assets/mark.svg", .bytes = tsx_asset_0, .size = 32, .color = ui.Color.hex(0xd1d5db) });
                 ui.text(c, tsxStr(c, "No tasks yet"), .{ .size = 14, .color = ui.Color.hex(0x6b7280) });
             }
@@ -310,17 +383,17 @@ pub fn App(s: *State, c: *ui.Context) void {
                     if (s.show_done or !(t.done)) blk_l.append(c.alloc(), t) catch {};
                 }
                 break :blk blk_l.items;
-            }), .onToggle = .{ .f = cb11 }, .onRemove = .{ .f = cb12 }, .onSelect = .{ .f = cb13 } });
+            }), .onToggle = .{ .f = cb21 }, .onRemove = .{ .f = cb22 }, .onSelect = .{ .f = cb23 } });
         }
         ui.divider(c);
-        if (kit.collapsible(c, "tsx_collapsible_0", "Summary", &s.summary)) |sec14| {
-            defer sec14.end();
+        if (kit.collapsible(c, "tsx_collapsible_0", "Summary", &s.summary)) |sec24| {
+            defer sec24.end();
             ui.text(c, tsxStr(c, tsxFmt(c, "{} tasks", .{@as(i32, @intCast(s.tasks.len))})), .{ .size = 12, .color = ui.Color.hex(0x9ca3af), .mono = true });
             ui.text(c, tsxStr(c, (if (std.mem.eql(u8, s.selected, "")) "none selected" else s.selected)), .{ .size = 12, .color = ui.Color.hex(0x6b7280) });
         }
-        if (kit.dialog(c, "tsx_dialog_0", &s.confirm, .{ .title = "Clear all tasks?", .description = "This cannot be undone.", .ok = "Clear", .cancel = "Keep", .ok_variant = .danger, .overlay_closable = true, .close_button = true })) |dlg15| {
+        if (kit.dialog(c, "tsx_dialog_0", &s.confirm, .{ .title = "Clear all tasks?", .description = "This cannot be undone.", .ok = "Clear", .cancel = "Keep", .ok_variant = .danger, .overlay_closable = true, .close_button = true })) |dlg25| {
             ui.text(c, tsxStr(c, tsxFmt(c, "{} tasks will be removed.", .{@as(i32, @intCast(s.tasks.len))})), .{ .size = 14, .color = ui.Color.hex(0x6b7280) });
-            switch (dlg15.end()) {
+            switch (dlg25.end()) {
                 .ok => {
                     clear2(null, s, c);
                 },
@@ -330,13 +403,13 @@ pub fn App(s: *State, c: *ui.Context) void {
                 .none => {},
             }
         }
-        if (kit.sheet(c, "tsx_sheet_0", &s.detail, .{ .side = .right, .size = 280, .title = "Task" })) |panel16| {
-            defer panel16.end();
+        if (kit.sheet(c, "tsx_sheet_0", &s.detail, .{ .side = .right, .size = 280, .title = "Task" })) |panel26| {
+            defer panel26.end();
             ui.text(c, tsxStr(c, s.selected), .{ .size = 16, .weight = .semibold, .color = ui.Color.hex(0x111827) });
             ui.text(c, tsxStr(c, "Opened from its row: the same title, in the panel."), .{ .size = 12, .color = ui.Color.hex(0x6b7280) });
             {
-                const it17 = ui.button(c, "Close", .{ .variant = .ghost });
-                if (it17.clicked) {
+                const it27 = ui.button(c, "Close", .{ .variant = .ghost });
+                if (it27.clicked) {
                     s.detail = false;
                 }
             }
@@ -395,7 +468,7 @@ fn cb4(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
     s.confirm = true;
 }
 
-fn cb11(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb21(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
@@ -412,7 +485,7 @@ fn cb11(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     }));
 }
 
-fn cb12(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb22(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
@@ -425,7 +498,7 @@ fn cb12(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     }));
 }
 
-fn cb13(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb23(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
