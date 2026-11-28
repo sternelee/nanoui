@@ -30,6 +30,7 @@ pub const KbdSize = kbd_mod.Size;
 const display = @import("display.zig");
 const plot_mod = @import("plot.zig");
 const diff_mod = @import("diff.zig");
+const split_mod = @import("split.zig");
 pub const tag = display.tag;
 pub const badge = display.badge;
 pub const avatar = display.avatar;
@@ -74,6 +75,9 @@ pub const PlotKind = plot_mod.Kind;
 pub const PlotOptions = plot_mod.Options;
 /// The changes between two texts: a line diff, drawn as a unified view.
 pub const diff = diff_mod;
+/// A sidebar beside the content while there is room, and the content alone
+/// when there is not.
+pub const split = split_mod;
 
 const nav = @import("nav.zig");
 pub const tabs = nav.tabs;
@@ -193,4 +197,5 @@ test {
     _ = @import("picker.zig");
     _ = @import("tests_plot.zig");
     _ = @import("tests_diff.zig");
+    _ = @import("tests_split.zig");
 }
