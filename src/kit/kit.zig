@@ -31,6 +31,7 @@ const display = @import("display.zig");
 const plot_mod = @import("plot.zig");
 const diff_mod = @import("diff.zig");
 const split_mod = @import("split.zig");
+const nav_stack_mod = @import("nav_stack.zig");
 pub const tag = display.tag;
 pub const badge = display.badge;
 pub const avatar = display.avatar;
@@ -78,6 +79,8 @@ pub const diff = diff_mod;
 /// A sidebar beside the content while there is room, and the content alone
 /// when there is not.
 pub const split = split_mod;
+/// A stack of pages: a header with the way back, and the page under it.
+pub const nav_stack = nav_stack_mod;
 
 const nav = @import("nav.zig");
 pub const tabs = nav.tabs;
@@ -198,4 +201,5 @@ test {
     _ = @import("tests_plot.zig");
     _ = @import("tests_diff.zig");
     _ = @import("tests_split.zig");
+    _ = @import("tests_nav_stack.zig");
 }
