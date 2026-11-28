@@ -123,6 +123,10 @@ idle app runs no JavaScript, no engine and no GC.
       bars or dots through `ui.canvas`, the range's ends as numbers), and
       `Plot` in TSX over it. The first nsh element that needed a widget
       written before it could be bound.
+- [x] **Two texts, line by line** — `kit.diff` (an LCS over lines, a unified
+      view) and `DiffView` over it. A split view is refused by name, and a
+      text past two thousand lines is shown as one block each way rather than
+      compared.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

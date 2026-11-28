@@ -318,3 +318,46 @@ pub fn plot(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     const one = try emit_jsx_mod.structLiteral(e.x.a, series.items);
     try e.line("kit.plot(c, &.{{ {s} }}, {s});", .{ one, try emit_jsx_mod.structLiteral(e.x.a, fields.items) });
 }
+
+const diff_props = [_][]const u8{ "old", "new", "height", "numbers", "split" };
+
+/// `<DiffView old={before()} new={after()} height={240} />`: the lines between
+/// two texts, a removed one tinted red and an added one green. Unified only:
+/// `split` is refused, nanoui draws one column.
+pub fn diffView(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try controls.refused(e, j, &diff_props, "old, new, height and numbers", "say height={240} instead", "a <{s}> is empty: it draws the lines between the two texts");
+    if (j.prop("split")) |v| return e.x.fail(v.line, "a <DiffView> is one column: split={{true}} is not drawn yet", .{});
+    const before = try stringText(e, j, "old", "the text before");
+    const after = try stringText(e, j, "new", "the text after");
+    var fields: std.ArrayList([]const u8) = .empty;
+    if (j.prop("height")) |v| {
+        _ = try controls.numberOf(e, v, "height");
+        try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".height = .{{ .px = {s} }}", .{try emit.expr(e, v)}));
+    }
+    if (j.prop("numbers")) |v| switch (v.kind) {
+        .boolean => |b| if (!b) try fields.append(e.x.a, ".numbers = false"),
+        else => return e.x.fail(v.line, "numbers is a flag: numbers={{false}}", .{}),
+    };
+    e.uses_kit = true;
+    const rows = try e.tempName("rows");
+    try e.line("{{", .{});
+    e.indent += 1;
+    try e.pushScope();
+    // The rows are the frame's, like any list a widget builds for itself.
+    try e.line("const {s} = kit.diff.lines(c.alloc(), {s}, {s}) catch &.{{}};", .{ rows, before, after });
+    try e.line("kit.diff.view(c, {s}, {s});", .{ rows, try emit_jsx_mod.structLiteral(e.x.a, fields.items) });
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+}
+
+/// A prop that is text: a string literal, a signal read, or any expression
+/// that is a string.
+fn stringText(e: *emit.Emit, j: *ast.Jsx, prop: []const u8, what: []const u8) diag.Error![]const u8 {
+    const v = j.prop(prop) orelse
+        return e.x.fail(j.line, "a <DiffView> needs {s}={{{s}()}}: {s}", .{ prop, prop, what });
+    const ty = emit.typeOf(e, v) orelse
+        return e.x.fail(v.line, "{s} is text: {s}=\"…\"", .{ prop, prop });
+    if (ty != .string) return e.x.fail(v.line, "{s} is text, not a {s}", .{ prop, controls.typeName(ty) });
+    return emit.expr(e, v);
+}

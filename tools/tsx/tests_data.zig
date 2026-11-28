@@ -342,3 +342,40 @@ test "a Plot is the numbers it is given, drawn by kit" {
         "}\n", "test.tsx"));
     try testing.expect(has(x.msg, "is empty: it draws the series it is given"));
 }
+
+test "a DiffView is the lines between two texts, drawn by kit" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { signal, Column, DiffView } from \"nanoui\";\n";
+    const out = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  const before = signal(\"a\");\n" ++
+        "  const after = signal(\"b\");\n" ++
+        "  return <Column><DiffView old={before()} new={after()} height={160} numbers={false} /></Column>;\n" ++
+        "}\n", "test.tsx");
+    // The rows are the frame's, and the widget draws them.
+    try testing.expect(has(out, "const rows"));
+    try testing.expect(has(out, "kit.diff.lines(c.alloc(), s.before, s.after) catch &.{};"));
+    try testing.expect(has(out, "kit.diff.view(c, rows"));
+    try testing.expect(has(out, ".height = .{ .px = 160 }"));
+    try testing.expect(has(out, ".numbers = false"));
+    // Both texts are needed, and both are text.
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Column><DiffView old=\"a\" /></Column>;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "a <DiffView> needs new={new()}: the text after"));
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  const n = signal(0);\n" ++
+        "  return <Column><DiffView old={n()} new=\"b\" /></Column>;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "old is text, not a number"));
+    // One column is what it draws.
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <Column><DiffView old=\"a\" new=\"b\" split={true} /></Column>;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "split={true} is not drawn yet"));
+}

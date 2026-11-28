@@ -45,6 +45,7 @@
 | Scrollbar | `Scroll scrollbar="overlay"` | nanoui 里是滚动盒的样式，不是独立元素 |
 | Overlay | `Overlay` | 窗口级浮层：压暗 + 居中面板 + Esc/点外部关闭 |
 | Plot | `Plot` | 新写的 `kit.plot`：网格 + line/area/bars/dot，canvas 绘制 |
+| DiffView | `DiffView` | 新写的 `kit.diff`：行级 LCS，统一视图（split 未做）|
 
 ## 接下来：kit 已就绪
 
@@ -64,7 +65,7 @@
 | nsh | 原因 |
 |---|---|
 | Resizable / SplitView / Dock | `src/ui/dock.zig` 存在，但绑定是窗口级 |
-| Editor / RichEditor / Terminal / DiffView / EmojiPicker | 各自是一个子系统 |
+| Editor / RichEditor / Terminal / EmojiPicker | 各自是一个子系统 |
 | Video / WebView / Shader / Canvas | 平台级，不是组件 |
 | NavStack | 导航是 App/Window 层，不在视图树里 |
 | TitleBar / Toolbar / Safe area / Keyboard | 窗口与系统层 |
