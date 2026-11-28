@@ -32,6 +32,7 @@ const plot_mod = @import("plot.zig");
 const diff_mod = @import("diff.zig");
 const split_mod = @import("split.zig");
 const nav_stack_mod = @import("nav_stack.zig");
+const dock_mod = @import("dock.zig");
 pub const tag = display.tag;
 pub const badge = display.badge;
 pub const avatar = display.avatar;
@@ -81,6 +82,8 @@ pub const diff = diff_mod;
 pub const split = split_mod;
 /// A stack of pages: a header with the way back, and the page under it.
 pub const nav_stack = nav_stack_mod;
+/// A dock: panels as tabs, with the drag-and-split engine under it.
+pub const dock_area = dock_mod;
 
 const nav = @import("nav.zig");
 pub const tabs = nav.tabs;
@@ -202,4 +205,5 @@ test {
     _ = @import("tests_diff.zig");
     _ = @import("tests_split.zig");
     _ = @import("tests_nav_stack.zig");
+    _ = @import("tests_dock.zig");
 }
