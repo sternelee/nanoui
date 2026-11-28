@@ -120,6 +120,17 @@ pub const Callback = struct {
 /// state and the context its call site gave it.
 pub const callback_ty = "Callback";
 
+/// A `.tsx` this one imports: its components are compiled into a unit of
+/// their own, and called qualified here.
+pub const Part = struct {
+    /// The name it is called by: the file's, without its extension.
+    alias: []const u8,
+    /// The names the import lists.
+    names: []const []const u8,
+    program: *ast.Program,
+    line: u32 = 0,
+};
+
 pub const Emit = struct {
     x: *diag.Ctx,
     out: std.ArrayList(u8) = .empty,
@@ -166,6 +177,9 @@ pub const Emit = struct {
     generic: bool = false,
     /// How the state's type is written: `State`, or `S` in a generic unit.
     st: []const u8 = "State",
+    /// The components another file holds, by the module they are called
+    /// through (`board.TaskRow`).
+    external: std.StringHashMapUnmanaged([]const u8) = .{},
     /// Whether the view can use the toaster — a `<Toaster>` in it, or a
     /// `toast(…)` — and so whether `State` keeps one.
     toasts: bool = false,
@@ -266,15 +280,35 @@ pub const Emit = struct {
 
     pub fn isComponent(e: *Emit, name: []const u8) bool {
         for (e.components) |c| if (eq(c, name)) return true;
-        return false;
+        return e.external.get(name) != null;
+    }
+
+    /// The module a component from another file is called through.
+    pub fn moduleOf(e: *Emit, name: []const u8) ?[]const u8 {
+        return e.external.get(name);
     }
 };
 
-pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8, where: image_emit.Where) diag.Error![]const u8 {
+pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8, where: image_emit.Where, parts: []const Part) diag.Error![]const u8 {
     var e: Emit = .{ .x = x, .source = source, .assets = .{ .where = where }, .types = .{ .x = x, .interfaces = prog.interfaces, .unions = prog.unions } };
     e.generic = where.parts;
     e.st = if (where.parts) "S" else "State";
     e.mem = .{ .x = x, .types = &e.types };
+    // A record built here for a part's prop is typed by the part's own
+    // interface, so its fields are known here too — read, never written: the
+    // names stay in the file that declares them.
+    if (parts.len > 0) {
+        var ifaces: std.ArrayList(ast.Interface) = .empty;
+        var unions: std.ArrayList(ast.Union) = .empty;
+        try ifaces.appendSlice(x.a, prog.interfaces);
+        try unions.appendSlice(x.a, prog.unions);
+        for (parts) |part| {
+            try ifaces.appendSlice(x.a, part.program.interfaces);
+            try unions.appendSlice(x.a, part.program.unions);
+        }
+        e.types.interfaces = ifaces.items;
+        e.types.unions = unions.items;
+    }
     var names: std.ArrayList([]const u8) = .empty;
     for (prog.components) |c| {
         try names.append(x.a, c.name);
@@ -287,8 +321,22 @@ pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8, where: ima
         for (imp.names) |n| try import_names.append(x.a, n);
     }
     e.imports = import_names.items;
+    // The components another file holds: their props are read from it, so a
+    // call site here builds the same struct its own file would.
+    for (parts) |part| {
+        for (part.program.components) |c| {
+            if (e.isComponent(c.name)) return x.fail(part.line, "'{s}' is declared here and imported from ./{s}", .{ c.name, part.alias });
+            try e.props.put(x.a, c.name, c.props);
+            try e.external.put(x.a, c.name, part.alias);
+        }
+    }
     for (prog.components) |c| try findTextFields(&e, c.body);
     for (prog.components) |c| try collectSignals(&e, c.body);
+    // A part has no state of its own: a signal is the view's, handed down as
+    // a prop like any other value.
+    if (e.generic and e.signals.items.len > 0) {
+        return x.fail(prog.components[0].line, "a signal is declared by the view, not by a part: pass it in as a prop", .{});
+    }
     // The toaster's field in `State` is written before the view is, so
     // whether the file uses one is read from the tree first.
     try toast_emit.scan(&e, prog);
@@ -305,6 +353,14 @@ pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8, where: ima
             if (imp.alias) |a| try e.line("const {s} = nanoui;", .{a});
             for (imp.names) |n| {
                 if (std.mem.eql(u8, n, "motion")) {} else try e.line("const {s} = nanoui.{s};", .{ n, n });
+            }
+        } else if (partOf(parts, imp.path)) |part| {
+            // Another .tsx: its components are called through the module, and
+            // the other names it exports (its types) are aliased.
+            try e.line("const {s} = @import(\"{s}.zig\");", .{ part.alias, part.alias });
+            for (imp.names) |n| {
+                if (e.external.get(n) != null) continue;
+                try e.line("const {s} = {s}.{s};", .{ n, part.alias, n });
             }
         } else {
             if (imp.alias) |a| try e.line("const {s} = @import(\"{s}\");", .{ a, imp.path });
@@ -350,6 +406,15 @@ pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8, where: ima
 fn rootOf(prog: *ast.Program) []const u8 {
     for (prog.components) |c| if (eq(c.name, "App")) return c.name;
     return prog.components[prog.components.len - 1].name;
+}
+
+/// The part a `./x` import names, by its path.
+fn partOf(parts: []const Part, path: []const u8) ?Part {
+    for (parts) |p| {
+        const rel = if (std.mem.startsWith(u8, path, "./")) path[2..] else path;
+        if (std.mem.eql(u8, std.fs.path.basename(rel), p.alias)) return p;
+    }
+    return null;
 }
 
 /// The callbacks given to components, each a function of the state. They are

@@ -107,7 +107,11 @@ fn componentCall(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     if (ps.len == 0) {
         for (j.props) |p| if (!emit.eq(p.name, "key")) return e.x.fail(p.line, "'{s}' takes no props", .{j.name});
         if (j.children.len > 0) return e.x.fail(j.line, "'{s}' takes no children: it reads the signals", .{j.name});
-        try e.line("{s}(s, c);", .{j.name});
+        // A component another file holds is called through its module, and
+        // handed this file's state.
+        if (e.moduleOf(j.name)) |m| {
+            try e.line("{s}.{s}({s}, s, c);", .{ m, j.name, e.st });
+        } else try e.line("{s}(s, c);", .{j.name});
         return;
     }
     var has_children_prop = false;
@@ -223,11 +227,15 @@ fn componentCall(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
         if (!known) return e.x.fail(p.line, "'{s}' has no prop '{s}'", .{ j.name, p.name });
     }
     const joined = try joinFields(e.x.a, fields.items);
+    const call = if (e.moduleOf(j.name)) |m|
+        try std.fmt.allocPrint(e.x.a, "{s}.{s}({s}, s, c, .{{ {s} }})", .{ m, j.name, e.st, joined })
+    else
+        try std.fmt.allocPrint(e.x.a, "{s}(s, c, .{{ {s} }})", .{ j.name, joined });
+    try e.line("{s};", .{call});
     if (block_open) {
-        try e.line("{s}(s, c, .{{ {s} }});", .{ j.name, joined });
         e.indent -= 1;
         try e.line("}}", .{});
-    } else try e.line("{s}(s, c, .{{ {s} }});", .{ j.name, joined });
+    }
 }
 
 /// Whether a call site builds a context, and so needs a block of its own.

@@ -274,3 +274,55 @@ test "a file another file calls is components generic over the state" {
     try testing.expect(!has(part, "pub const State"));
     try testing.expect(!has(part, "pub fn view"));
 }
+
+test "a view calls a component from another .tsx through its module" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const io = std.Io.Threaded.global_single_threaded.io();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const board =
+        \\import { Row, Text } from "nanoui";
+        \\interface Task { id: number; title: string }
+        \\function TaskRow({ task }: { task: Task }) {
+        \\  return <Row class="items-center"><Text>{task.title}</Text></Row>;
+        \\}
+    ;
+    try tmp.dir.writeFile(io, .{ .sub_path = "board.tsx", .data = board });
+    const dir = try std.fmt.allocPrint(x.a, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    const app =
+        \\import { Column } from "nanoui";
+        \\import { Task, TaskRow } from "./board";
+        \\function App() {
+        \\  return (
+        \\    <Column class="gap-2">
+        \\      <TaskRow task={{ id: 1, title: "Milk" }} />
+        \\    </Column>
+        \\  );
+        \\}
+    ;
+    const unit = try compiler.compileUnit(&x, app, "App.tsx", .{ .io = io, .dir = dir });
+    // The part is a module of its own, and the call goes through it.
+    try testing.expect(has(unit.code, "const board = @import(\"board.zig\");"));
+    try testing.expect(has(unit.code, "const Task = board.Task;"));
+    try testing.expect(has(unit.code, "board.TaskRow(State, s, c, .{ .task = Task{ .id = 1, .title = \"Milk\" } });"));
+    // And the file it came from is handed on to be compiled too.
+    try testing.expectEqual(@as(usize, 1), unit.parts.len);
+    try testing.expectEqualStrings("board", unit.parts[0].alias);
+}
+
+test "a part has no state of its own: a signal is the view's" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const src =
+        \\import { Column, Text } from "nanoui";
+        \\function Board() {
+        \\  const n = signal(0);
+        \\  return <Column><Text>{n()}</Text></Column>;
+        \\}
+    ;
+    try testing.expectError(error.Syntax, compiler.compileWhere(&x, src, "board.tsx", .{ .parts = true }));
+    try testing.expect(has(x.msg, "a signal is declared by the view, not by a part: pass it in as a prop"));
+}

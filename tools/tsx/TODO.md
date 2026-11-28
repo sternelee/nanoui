@@ -70,6 +70,12 @@ idle app runs no JavaScript, no engine and no GC.
       emitter of their own), and `Popover`'s `content` is the one place an
       element is written as a value — handled at that prop, not in
       `emit_expr`, which still refuses it everywhere else.
+- [x] **A component in another file** — `import { X } from "./board"` compiles
+      `board.tsx` into a unit of its own beside the output, and calls its
+      components through it. The part is generic over the state's type
+      (`comptime S: type`), so the view passes its own `State`, and its
+      types are aliased (`const Task = board.Task;`). A part declares no
+      signal: that is the view's, handed down as a prop.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

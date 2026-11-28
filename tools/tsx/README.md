@@ -264,6 +264,25 @@ function App() {
   written as a value, and is drawn inside the panel. `placement` is one of
   `top`, `bottom`, `left`, `right` and their `-start`/`-end` forms. All three
   refuse `class`, an unknown prop, and anything but one element to wrap.
+- **A component in another file**: `import { Task, TaskRow } from "./board"`
+  names a `board.tsx` beside the view. Its components are compiled into a
+  unit of their own, `board.zig`, written beside the generated file, and
+  called through it: `board.TaskRow(State, s, c, .{ … })`. The names that are
+  not components — the file's types — are aliased (`const Task = board.Task;`),
+  so a record built here is the same type it is there.
+
+  The part's components are generic over the state's type
+  (`pub fn TaskRow(comptime S: type, s: *S, c: *ui.Context, p: TaskRow_Props(S))`),
+  so the view hands over its own `State` and the callbacks the part is given
+  call back into it; the part has no state of its own. A `signal` in a part
+  is refused by name — a signal is the view's, passed down as a prop like any
+  other value. A component belongs to one file: declaring a name here and
+  importing it too is refused.
+
+  ```
+  nui-tsx examples/tsx/App.tsx examples/tsx/generated.zig
+  # writes generated.zig and board.zig, and every other `./x` it imports
+  ```
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
