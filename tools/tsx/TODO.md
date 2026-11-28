@@ -130,6 +130,9 @@ idle app runs no JavaScript, no engine and no GC.
 - [x] **A picture, drawn** — `Canvas` over `ui.canvas`, with `Rect`, `Line`,
       `Circle` and `Ring` as its children. A painter is a closure the view
       cannot hold, so the picture is a scene of shapes drawn in order.
+- [x] **Two columns while there is room** — `kit.split` (a sidebar beside the
+      content above a breakpoint, one column below it, a band between them
+      that is dragged to size it) and `SplitView` over it.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

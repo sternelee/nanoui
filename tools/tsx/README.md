@@ -133,8 +133,8 @@ function App() {
   `TableCell`, `Command`, `Combobox`, `Carousel`, `Scroll`, `SafeArea`,
   `Toolbar`, `TitleBar`, `TextView`, `Link`, `HoverCard`, `OtpInput` and
   `AlertDialog`, `Calendar`, `DatePicker`, `TimeField`, `DataTable` and
-  `ColorPicker`, `If`, `Each`, `List`, `Overlay`, `Plot`, `DiffView`, `Canvas`, `Rect`, `Line`, `Circle` and
-  `Ring`. A
+  `ColorPicker`, `If`, `Each`, `List`, `Overlay`, `Plot`, `DiffView`, `Canvas`, `Rect`, `Line`, `Circle`,
+  `Ring` and `SplitView`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -391,6 +391,14 @@ function App() {
   color />`. A `color` is a name from the same table `<Svg>` reads; a shape
   without one draws in the theme's foreground, and a shape outside a
   `<Canvas>` is refused by name.
+- **Two columns while there is room**: `<SplitView width={200} breakpoint={600}
+  content={<Column>…</Column>}>…sidebar…</SplitView>` draws the sidebar (its
+  children) beside the content (the `content` prop) while the window is at
+  least `breakpoint` wide, and the content alone when it is not — no state of
+  the app's is involved. The band between them is dragged to size the
+  sidebar, within `min` and `max`, and what it is dragged to is what it
+  keeps; `draggable={false}` fixes it at `width`. `height` is the room the two
+  columns get.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -518,6 +526,7 @@ root that fills the window says `w-full h-full`.
 | `emit_flow.zig` | `If` and `Each` |
 | `emit_rows.zig` | `List`, a virtualised column whose row is an arrow |
 | `emit_canvas.zig` | `Canvas` and the shapes drawn into it |
+| `emit_layout.zig` … `splitView` | `SplitView`, over `kit.split` |
 | `emit_data.zig` … `plot`, `diffView` | `Plot` over `kit.plot`, and `DiffView` over `kit.diff` |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |

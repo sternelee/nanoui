@@ -176,3 +176,37 @@ test "a Scroll's bar is always, or macOS's overlay one" {
         "}\n", "test.tsx"));
     try testing.expect(has(x.msg, "'sometimes' is not a scrollbar: always or overlay"));
 }
+
+test "a SplitView keeps its children for the wide window, its content always" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { Column, Text, SplitView } from \"nanoui\";\n";
+    const out = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <SplitView width={200} breakpoint={600} height={180}\n" ++
+        "           content={<Column><Text>stays</Text></Column>}>\n" ++
+        "    <Text>sidebar</Text>\n" ++
+        "  </SplitView>;\n" ++
+        "}\n", "test.tsx");
+    try testing.expect(has(out, "var split"));
+    try testing.expect(has(out, "kit.split.begin(c, .{ .width = 200, .breakpoint = 600, .height = .{ .px = 180 } })"));
+    // The children are the sidebar, and go inside the wide branch only.
+    try testing.expect(has(out, "if (split"));
+    try testing.expect(has(out, "tsxStr(c, \"sidebar\")"));
+    // Then the content, after the band, and the columns are closed.
+    try testing.expect(has(out, "kit.split.middle(&split"));
+    try testing.expect(has(out, "tsxStr(c, \"stays\")"));
+    try testing.expect(has(out, ".end();"));
+    // A SplitView keeps something: content is the element that does not fold.
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <SplitView width={200}><Text>x</Text></SplitView>;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "a <SplitView> needs content={"));
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <SplitView content=\"main\"><Text>x</Text></SplitView>;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "a <SplitView>'s content is an element"));
+}

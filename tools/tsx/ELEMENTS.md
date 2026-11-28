@@ -47,6 +47,7 @@
 | Plot | `Plot` | 新写的 `kit.plot`：网格 + line/area/bars/dot，canvas 绘制 |
 | DiffView | `DiffView` | 新写的 `kit.diff`：行级 LCS，统一视图（split 未做）|
 | Canvas | `Canvas` + `Rect`/`Line`/`Circle`/`Ring` | 声明式的「场景」，不是绘制回调 |
+| SplitView | `SplitView` | 新写的 `kit.split`：断点 + 可拖拽分隔条 |
 
 ## 接下来：kit 已就绪
 

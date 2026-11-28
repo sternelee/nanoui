@@ -172,3 +172,48 @@ pub fn titleBar(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     try emit_jsx_mod.children(e, j.children, bar.bits);
     try shut(e);
 }
+
+const split_props = [_][]const u8{ "width", "breakpoint", "min", "max", "height", "draggable", "content" };
+
+/// `<SplitView width={220} content={<Column>…</Column>}>…sidebar…</SplitView>`:
+/// a sidebar beside the content while the window is wide enough, and the
+/// content alone when it is not. The children are the sidebar; the `content`
+/// prop is what stays.
+pub fn splitView(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try controls.unknownProps(e, j, &split_props, "width, breakpoint, min, max, height, draggable and content", "it is not a box: give it a width");
+    const content = j.prop("content") orelse
+        return e.x.fail(j.line, "a <SplitView> needs content={{<Column>…</Column>}}: what stays", .{});
+    if (content.kind != .jsx) return e.x.fail(content.line, "a <SplitView>'s content is an element: content={{<Column>…</Column>}}", .{});
+    var fields: std.ArrayList([]const u8) = .empty;
+    try controls.numberField(e, j, "width", "width", "240", &fields);
+    try controls.numberField(e, j, "breakpoint", "breakpoint", "620", &fields);
+    try controls.numberField(e, j, "min", "min", "160", &fields);
+    try controls.numberField(e, j, "max", "max", "460", &fields);
+    if (j.prop("height")) |v| {
+        _ = try controls.numberOf(e, v, "height");
+        try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".height = .{{ .px = {s} }}", .{try emit.expr(e, v)}));
+    }
+    if (j.prop("draggable")) |v| switch (v.kind) {
+        .boolean => |b| if (!b) try fields.append(e.x.a, ".draggable = false"),
+        else => return e.x.fail(v.line, "draggable is a flag: draggable={{false}}", .{}),
+    };
+    const s = try e.tempName("split");
+    e.uses_kit = true;
+    try e.line("{{", .{});
+    e.indent += 1;
+    try e.pushScope();
+    try e.line("var {s} = kit.split.begin(c, {s});", .{ s, try emit_jsx_mod.structLiteral(e.x.a, fields.items) });
+    // The children are the sidebar: drawn only while both columns show.
+    try e.line("if ({s}.wide) {{", .{s});
+    e.indent += 1;
+    try emit_jsx_mod.children(e, j.children, .{});
+    e.indent -= 1;
+    try e.line("}}", .{});
+    try e.line("kit.split.middle(&{s});", .{s});
+    // The content comes after the band, in the column that stays.
+    try emit_jsx_mod.children(e, &.{.{ .element = content.kind.jsx }}, .{});
+    try e.line("{s}.end();", .{s});
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+}
