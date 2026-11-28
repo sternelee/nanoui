@@ -16,7 +16,23 @@ const stmt = emit_mod.stmt;
 
 const callback_ty = emit_mod.callback_ty;
 
-const cb_sig = "ctx: ?*const anyopaque, s: *State, c: *ui.Context";
+/// A handler's signature: the context its call site gave it, the state of
+/// the file it was written in (generic `S` in a unit another file calls),
+/// and the view's context.
+fn cbSig(e: *Emit) []const u8 {
+    return if (e.generic) "ctx: ?*const anyopaque, s: *S, c: *ui.Context" else "ctx: ?*const anyopaque, s: *State, c: *ui.Context";
+}
+
+/// A callback's type as it is written at its use: `Callback`, or `Callback`
+/// taking the state's type in a generic unit.
+fn cbType(e: *Emit, t: ast.Type) diag.Error![]const u8 {
+    const base = switch (t) {
+        .callback, .children => callback_ty,
+        .callback_of => try e.types.callbackName(e.x.a, t),
+        else => return e.x.fail(0, "a callback's type", .{}),
+    };
+    return if (e.generic) try std.fmt.allocPrint(e.x.a, "{s}(S)", .{base}) else base;
+}
 
 pub fn writeCallbacks(e: *Emit) diag.Error!void {
     for (e.callbacks.items) |cb| {
@@ -26,8 +42,8 @@ pub fn writeCallbacks(e: *Emit) diag.Error!void {
             try e.line("}};", .{});
         }
         if (cb.arg_ty) |ty| {
-            try e.line("fn {s}({s}, arg: {s}) void {{", .{ cb.name, cb_sig, try e.types.zig(ty, 0) });
-        } else try e.line("fn {s}({s}) void {{", .{ cb.name, cb_sig });
+            try e.line("fn {s}({s}, arg: {s}) void {{", .{ cb.name, cbSig(e), try e.types.zig(ty, 0) });
+        } else try e.line("fn {s}({s}) void {{", .{ cb.name, cbSig(e) });
         e.indent += 1;
         try e.pushScope();
         // The value the component calls it with, under the name the arrow
@@ -62,9 +78,7 @@ fn captureType(e: *Emit, b: Binding) diag.Error![]const u8 {
         .number => "i32",
         .string => "[]const u8",
         .boolean => "bool",
-        .callback => callback_ty,
-        .callback_of => try e.types.callbackName(e.x.a, t),
-        .children => callback_ty,
+        .callback, .callback_of, .children => try cbType(e, t),
         .array => |el| try std.fmt.allocPrint(e.x.a, "[]const {s}", .{try e.types.zig(el.*, 0)}),
         .name => try e.types.zig(t, 0),
     };
@@ -72,7 +86,9 @@ fn captureType(e: *Emit, b: Binding) diag.Error![]const u8 {
 
 pub fn component(e: *Emit, c: ast.Component) diag.Error!void {
     const takes = c.props.len > 0;
-    if (takes) try e.line("fn {s}(s: *State, c: *ui.Context, p: {s}_Props) void {{", .{ c.name, c.name }) else try e.line("fn {s}(s: *State, c: *ui.Context) void {{", .{c.name});
+    if (e.generic) {
+        if (takes) try e.line("pub fn {s}(comptime S: type, s: *S, c: *ui.Context, p: {s}_Props(S)) void {{", .{ c.name, c.name }) else try e.line("pub fn {s}(comptime S: type, s: *S, c: *ui.Context) void {{", .{c.name});
+    } else if (takes) try e.line("fn {s}(s: *State, c: *ui.Context, p: {s}_Props) void {{", .{ c.name, c.name }) else try e.line("fn {s}(s: *State, c: *ui.Context) void {{", .{c.name});
     e.indent += 1;
     try e.pushScope();
     try e.declare("c", "c", null);
@@ -104,14 +120,25 @@ pub fn newChildrenCallback(e: *Emit, chs: []const ast.JsxChild, inherited: style
 /// `pub const TaskRow_Props = struct { task: Task, onToggle: ?*const fn (s: *State) void };`
 pub fn propsStruct(e: *Emit, c: ast.Component) diag.Error!void {
     if (c.props.len == 0) return;
-    try e.line("pub const {s}_Props = struct {{", .{c.name});
+    // In a unit another file calls, the props hold callbacks of *its* state,
+    // so the struct is a function of the state's type.
+    if (e.generic) {
+        try e.line("pub fn {s}_Props(comptime S: type) type {{", .{c.name});
+        try e.line("    return struct {{", .{});
+    } else try e.line("pub const {s}_Props = struct {{", .{c.name});
+    const pad: []const u8 = if (e.generic) "        " else "    ";
     for (c.props) |p| {
         const t = p.ty orelse .callback;
-        if (t == .callback or t == .callback_of or t == .children) {
-            try e.line("    {s}: {s} = .{{}},", .{ p.name, try e.types.callbackName(e.x.a, t) });
-        } else try e.line("    {s}: {s},", .{ p.name, try e.types.zig(t, p.line) });
+        const known = t == .callback or t == .callback_of or t == .children;
+        const ty = if (known) try cbType(e, t) else try e.types.zig(t, p.line);
+        if (known) {
+            try e.line("{s}{s}: {s} = .{{}},", .{ pad, p.name, ty });
+        } else try e.line("{s}{s}: {s},", .{ pad, p.name, ty });
     }
-    try e.line("}};", .{});
+    if (e.generic) {
+        try e.line("    }};", .{});
+        try e.line("}}", .{});
+    } else try e.line("}};", .{});
     try e.line("", .{});
 }
 

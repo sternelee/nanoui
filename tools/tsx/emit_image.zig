@@ -14,6 +14,9 @@ const emit_jsx_mod = @import("emit_jsx.zig");
 /// two are the same).
 pub const Where = struct {
     prefix: []const u8 = "",
+    /// This unit is a set of components another file calls: no `State` of its
+    /// own, and every component generic over the caller's.
+    parts: bool = false,
     /// The .tsx's directory, to check a picture is there; null when the
     /// compiler was given a name without a directory (a test's string).
     dir: ?[]const u8 = null,

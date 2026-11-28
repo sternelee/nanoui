@@ -239,3 +239,38 @@ test "a callback reads its component's props through its context" {
         "function App() { return <B onGo={() => {}} />; }\n", "test.tsx"));
     try testing.expect(has(x.msg, "is a callback, not a callback"));
 }
+
+test "a file another file calls is components generic over the state" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const src =
+        \\import { Row, Text, Button } from "nanoui";
+        \\interface Task { id: number; title: string; done: boolean }
+        \\function TaskRow({ task, onToggle, onRemove }: { task: Task; onToggle: () => void; onRemove: (t: Task) => void }) {
+        \\  return (
+        \\    <Row class="items-center gap-2">
+        \\      <Button variant="ghost" onPress={onToggle}>{task.done ? "Undo" : "Done"}</Button>
+        \\      <Text class="text-sm">{task.title}</Text>
+        \\      <Button variant="ghost" onPress={() => onRemove(task)}>Remove</Button>
+        \\    </Row>
+        \\  );
+        \\}
+    ;
+
+    // A part: the component and its props take the caller's state type, so a
+    // view in another file can hand it its own, and the callbacks it is given
+    // call back into that file's state.
+    const part = compiler.compileWhere(&x, src, "board.tsx", .{ .parts = true }) catch |err| {
+        std.debug.print("\n[parts] {s} at line {d}: {s}\n", .{ @errorName(err), x.line, x.msg });
+        return err;
+    };
+    try testing.expect(has(part, "pub fn TaskRow_Props(comptime S: type) type {"));
+    try testing.expect(has(part, "onToggle: Callback(S) = .{},"));
+    try testing.expect(has(part, "onRemove: CallbackTask(S) = .{},"));
+    try testing.expect(has(part, "pub fn TaskRow(comptime S: type, s: *S, c: *ui.Context, p: TaskRow_Props(S)) void {"));
+    try testing.expect(has(part, "p.onToggle.call(s, c);"));
+    // It has no state of its own, and no view: the file that calls it has.
+    try testing.expect(!has(part, "pub const State"));
+    try testing.expect(!has(part, "pub fn view"));
+}
