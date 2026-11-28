@@ -25,6 +25,8 @@ test {
     _ = @import("tests_pickers.zig");
     _ = @import("tests_kit.zig");
     _ = @import("tests_toast.zig");
+    _ = @import("tests_layout.zig");
+    _ = @import("tests_media.zig");
     _ = @import("tests_overlay.zig");
     _ = @import("tests_components.zig");
     // widgets: their tests live in files of their own.

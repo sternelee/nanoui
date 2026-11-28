@@ -111,7 +111,8 @@ pub fn sheet(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
 const placements = [_][]const u8{ "top", "bottom", "left", "right", "top-start", "top-end", "bottom-start", "bottom-end" };
 
 /// A `placement` prop as the kit's enum: `bottom-start` is `.bottom_start`.
-fn placementField(e: *emit.Emit, j: *ast.Jsx, fields: *std.ArrayList([]const u8)) diag.Error!void {
+/// Shared with the `HoverCard`, which is the popover's shape.
+pub fn placementField(e: *emit.Emit, j: *ast.Jsx, fields: *std.ArrayList([]const u8)) diag.Error!void {
     const v = j.prop("placement") orelse return;
     const name = try controls.nameOf(e, v, "placement", &placements, "top, bottom, left, right, top-start, top-end, bottom-start or bottom-end");
     // `bottom-start` is the enum's `bottom_start`.

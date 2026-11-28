@@ -30,12 +30,18 @@
 | Command | `Command` | 搜索框 + 过滤列表，回调给原始索引 |
 | Combobox | `Combobox` | `kit.picker`：过滤 + 高亮 + 方向键 + 回车 |
 | Carousel | `Carousel` | 箭头 + 点 + 循环；幻灯片内容由 app 按信号画 |
+| Scroll / Safe area | `Scroll` / `SafeArea` | `scrollY()` / `safeArea()` |
+| Toolbar / TitleBar | `Toolbar` / `TitleBar` | 布局 + 角色；标题栏避让 78pt |
+| TextView | `TextView` | `ui.markdown.view` |
+| Link | `Link` | 下划线 + accent；`href` 拒绝（框架不能打开 URL）|
+| HoverCard | `HoverCard` | 悬停延迟开浮层（JSX content）|
+| OtpInput | `OtpInput` | 一格一个字；输入需信号是 buffer |
+| AlertDialog | `AlertDialog` | `kit.dialog` 单按钮 |
 
 ## 接下来：kit 已就绪
 
 | nsh | 映射 | 缺口 |
 |---|---|---|
-| Link | `ui.button` ghost | 打开 URL 的框架入口（框架里还没有） |
 
 ## 能拼，但需要新机制
 

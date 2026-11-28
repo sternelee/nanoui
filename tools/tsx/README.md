@@ -130,7 +130,9 @@ function App() {
   `RadioGroup`, `NumberInput`, `Avatar`, `AvatarGroup`, `Tabs`,
   `Pagination`, `Collapsible`, `Accordion`, `Dialog`, `Sheet`, `Toaster`,
   `Tooltip`, `Menu`, `Popover`, `Tree`, `TreeItem`, `Table`, `TableRow`,
-  `TableCell`, `Command`, `Combobox` and `Carousel`. A
+  `TableCell`, `Command`, `Combobox`, `Carousel`, `Scroll`, `SafeArea`,
+  `Toolbar`, `TitleBar`, `TextView`, `Link`, `HoverCard`, `OtpInput` and
+  `AlertDialog`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -318,6 +320,20 @@ function App() {
   loops and stopping there when it does not. `dots={false}` and
   `arrows={false}` take either part away; the slide stays the app's:
   `{slide() === 0 && <Text>One</Text>}`.
+- **A screen's frame**: `<Scroll class="gap-2 p-4">…</Scroll>` is a column
+  that scrolls, `<SafeArea>` padded clear of the system's insets, `<Toolbar>`
+  a row of controls read as one group, and `<TitleBar title="Tasks">…</TitleBar>`
+  a window's own title row: the title, then the app's trailing controls, kept
+  clear of the window's buttons by 78 points.
+- **A document, a link, a card, a code, and a question**: `<TextView text={doc()} />`
+  draws Markdown (headings, lists, emphasis) through `ui.markdown`;
+  `<Link onPress={…}>Open the docs</Link>` is an underlined accent-coloured
+  press target — `href` is refused, the framework cannot open one;
+  `<HoverCard content={<Column>…</Column>}>…trigger…</HoverCard>` opens a
+  panel once the pointer rests on its one child; `<OtpInput value={code()}
+  length={6} />` draws a cell a character; and `<AlertDialog open={sure()}
+  title="Delete?" message="…" ok="Delete" onOk={…} />` is `kit`'s dialog
+  with one button — its words are props, not children.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -437,7 +453,9 @@ root that fills the window says `w-full h-full`.
 | `emit_nav.zig` | `Tabs`, `Pagination`, `Collapsible` and `Accordion` |
 | `emit_overlay.zig` | `Dialog`, `Sheet`, and the three that wrap their trigger: `Tooltip`, `Menu`, `Popover` |
 | `emit_toast.zig` | `<Toaster>` and `toast(…)`, and the `State` field they need |
-| `emit_components.zig` | `Tree`/`TreeItem`, `Table`/`TableRow`/`TableCell`, `Command` and `Combobox` |
+| `emit_components.zig` | `Tree`/`TreeItem`, `Table`/`TableRow`/`TableCell`, `Command`, `Combobox` and `Carousel` |
+| `emit_layout.zig` | `Scroll`, `SafeArea`, `Toolbar` and `TitleBar` |
+| `emit_media.zig` | `TextView`, `Link`, `HoverCard`, `OtpInput` and `AlertDialog` |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
 | `tests.zig` | the compiler's own tests; `tests_lang.zig`, `tests_pickers.zig`, `tests_kit.zig`, `tests_toast.zig` and `tests_overlay.zig` hold later features |

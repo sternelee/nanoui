@@ -386,7 +386,7 @@ test "an element that is not one names the ones there are" {
         "  return <Branch label=\"src\" />;\n" ++
         "}", "test.tsx"));
     try testing.expect(has(x.msg, "no component named 'Branch'"));
-    try testing.expect(has(x.msg, "TableCell, Command, Combobox and Carousel"));
+    try testing.expect(has(x.msg, "Command, Combobox, Carousel, Scroll, SafeArea, Toolbar, TitleBar, TextView, Link, HoverCard, OtpInput and AlertDialog"));
 }
 
 const combo_head = "import { signal, Combobox } from \"nanoui\";\n";

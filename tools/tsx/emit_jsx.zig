@@ -14,8 +14,10 @@ const nav = @import("emit_nav.zig");
 const overlay = @import("emit_overlay.zig");
 const toast = @import("emit_toast.zig");
 const components = @import("emit_components.zig");
+const layout = @import("emit_layout.zig");
+const media = @import("emit_media.zig");
 
-const Kind = enum { view, row, column, text, button, spacer, divider, badge, progress, kbd, icon, text_field, checkbox, toggle, slider, segmented, image, svg, select, radio_group, number_input, avatar, avatar_group, tabs, pagination, collapsible, accordion, dialog, sheet, menu, popover, toaster, tooltip, tree, tree_item, table, table_row, table_cell, command, combobox, carousel, custom };
+const Kind = enum { view, row, column, text, button, spacer, divider, badge, progress, kbd, icon, text_field, checkbox, toggle, slider, segmented, image, svg, select, radio_group, number_input, avatar, avatar_group, tabs, pagination, collapsible, accordion, dialog, sheet, menu, popover, toaster, tooltip, tree, tree_item, table, table_row, table_cell, command, combobox, carousel, scroll, safe_area, toolbar, title_bar, text_view, link, hover_card, otp_input, alert_dialog, custom };
 
 const Entry = struct { name: []const u8, kind: Kind };
 
@@ -37,10 +39,14 @@ const builtins = [_]Entry{
     .{ .name = "Sheet", .kind = .sheet },              .{ .name = "Toaster", .kind = .toaster },
     .{ .name = "Tooltip", .kind = .tooltip },          .{ .name = "Combobox", .kind = .combobox },
     .{ .name = "Carousel", .kind = .carousel },        .{ .name = "Menu", .kind = .menu },
-    .{ .name = "Popover", .kind = .popover },          .{ .name = "Tree", .kind = .tree },
-    .{ .name = "TreeItem", .kind = .tree_item },       .{ .name = "Table", .kind = .table },
-    .{ .name = "TableRow", .kind = .table_row },       .{ .name = "TableCell", .kind = .table_cell },
-    .{ .name = "Command", .kind = .command },
+    .{ .name = "Scroll", .kind = .scroll },            .{ .name = "SafeArea", .kind = .safe_area },
+    .{ .name = "Toolbar", .kind = .toolbar },          .{ .name = "TitleBar", .kind = .title_bar },
+    .{ .name = "TextView", .kind = .text_view },       .{ .name = "Link", .kind = .link },
+    .{ .name = "HoverCard", .kind = .hover_card },     .{ .name = "OtpInput", .kind = .otp_input },
+    .{ .name = "AlertDialog", .kind = .alert_dialog }, .{ .name = "Popover", .kind = .popover },
+    .{ .name = "Tree", .kind = .tree },                .{ .name = "TreeItem", .kind = .tree_item },
+    .{ .name = "Table", .kind = .table },              .{ .name = "TableRow", .kind = .table_row },
+    .{ .name = "TableCell", .kind = .table_cell },     .{ .name = "Command", .kind = .command },
 };
 
 fn kindOf(name: []const u8) Kind {
@@ -316,6 +322,15 @@ pub fn element(e: *emit.Emit, j: *ast.Jsx, inherited: style.TextBits) diag.Error
         .tooltip => try overlay.tooltip(e, j),
         .combobox => try components.combobox(e, j),
         .carousel => try components.carousel(e, j),
+        .scroll => try layout.scroll(e, j),
+        .safe_area => try layout.safeArea(e, j),
+        .toolbar => try layout.toolbar(e, j),
+        .title_bar => try layout.titleBar(e, j),
+        .text_view => try media.textView(e, j),
+        .link => try media.link(e, j),
+        .hover_card => try media.hoverCard(e, j),
+        .otp_input => try media.otpInput(e, j),
+        .alert_dialog => try media.alertDialog(e, j),
         .menu => try overlay.menu(e, j),
         .popover => try overlay.popover(e, j),
         .toaster => try toast.toaster(e, j),
@@ -326,7 +341,7 @@ pub fn element(e: *emit.Emit, j: *ast.Jsx, inherited: style.TextBits) diag.Error
         .table_cell => try components.tableCell(e, j, inherited),
         .command => try components.command(e, j),
         .custom => {
-            if (!e.isComponent(j.name)) return e.x.fail(j.line, "no component named '{s}': a view's elements are View, Row, Column, Text, Button, Spacer, Divider, Badge, Progress, Kbd, Icon, TextField, Checkbox, Toggle, Slider, Segmented, Image, Svg, Select, RadioGroup, NumberInput, Avatar, AvatarGroup, Tabs, Pagination, Collapsible, Accordion, Dialog, Sheet, Menu, Popover, Toaster, Tooltip, Tree, TreeItem, Table, TableRow, TableCell, Command, Combobox and Carousel, or a component in this file", .{j.name});
+            if (!e.isComponent(j.name)) return e.x.fail(j.line, "no component named '{s}': a view's elements are View, Row, Column, Text, Button, Spacer, Divider, Badge, Progress, Kbd, Icon, TextField, Checkbox, Toggle, Slider, Segmented, Image, Svg, Select, RadioGroup, NumberInput, Avatar, AvatarGroup, Tabs, Pagination, Collapsible, Accordion, Dialog, Sheet, Menu, Popover, Toaster, Tooltip, Tree, TreeItem, Table, TableRow, TableCell, Command, Combobox, Carousel, Scroll, SafeArea, Toolbar, TitleBar, TextView, Link, HoverCard, OtpInput and AlertDialog, or a component in this file", .{j.name});
             try componentCall(e, j);
         },
     }

@@ -1,0 +1,164 @@
+//! Boxes a screen is built in: the page's own scroll, the safe area the system
+//! keeps clear, a toolbar and a title bar.
+//!
+//! Each is a `ui.div(c)` chain — the calls that make it what it is, then the
+//! class's — with its children inside, as a `Tree` or a `Table` is drawn
+//! (`emit_components.zig`): `ui.div(c).column().scrollY()`, a `defer … end()`
+//! and the children between them. `Scroll` and `SafeArea` are boxes a `View`
+//! could stand in for, and `emit_jsx.box` is that box; it is private to
+//! `emit_jsx.zig`, and it also reads a `View`'s `motion` and `onPress`, which
+//! none of these take, so the chain is built here instead.
+//!
+//! None of them takes text bits from a parent (a `layout.…` element is called
+//! without them), so what a class says about text is the whole of what its
+//! children inherit.
+const std = @import("std");
+const ast = @import("ast.zig");
+const diag = @import("diag.zig");
+const emit = @import("emit.zig");
+const style = @import("style.zig");
+const controls = @import("emit_controls.zig");
+const emit_jsx_mod = @import("emit_jsx.zig");
+
+/// A `<TitleBar>`'s own prop: the words at its leading edge.
+const title_props = [_][]const u8{"title"};
+
+/// The room macOS keeps at a window's leading edge for its three buttons.
+/// nanoui moves the traffic lights itself (`window_lights.zig`) but publishes
+/// no inset for them: `Context.title_bar_height` is how tall the band is and
+/// `Context.traffic_lights` only where the lights go, never how wide they are.
+/// So a title bar leaves macOS's own 78 points for a title by hand, on every
+/// platform — a bar that is not over a window's buttons just starts 78 points
+/// in, as a toolbar with a leading icon would.
+const window_buttons: f32 = 78;
+
+/// A box of these elements, open: the name it is written under, and the text
+/// its children inherit from it.
+const Box = struct {
+    name: []const u8,
+    bits: style.TextBits,
+};
+
+/// The props a box of these elements takes: `class`, which the class table
+/// reads, and the ones `says` lists. Anything else is refused by name, at the
+/// prop, as a typo is.
+fn boxProps(e: *emit.Emit, j: *ast.Jsx, known: []const []const u8, says: []const u8) diag.Error!void {
+    for (j.props) |p| {
+        if (emit.eq(p.name, "key") or emit.eq(p.name, "class") or emit.eq(p.name, "className")) continue;
+        var taken = false;
+        for (known) |k| if (emit.eq(k, p.name)) {
+            taken = true;
+        };
+        if (!taken) return e.x.fail(p.line, "<{s}> takes {s}", .{ j.name, says });
+    }
+}
+
+/// Opens the block a box of these elements is drawn in: `head`, the calls that
+/// make it what it is, with the class's calls after it — as a class's are on
+/// any box, so it can turn the box into a row, pad it, or tint it, and what it
+/// says about padding is what stands. The caller closes it with `shut`.
+fn open(e: *emit.Emit, j: *ast.Jsx, head: []const u8) diag.Error!Box {
+    var chain: std.ArrayList(u8) = .empty;
+    try chain.appendSlice(e.x.a, head);
+    var bits: style.TextBits = .{};
+    if (j.prop("class") orelse j.prop("className")) |v| {
+        const cls = switch (v.kind) {
+            .string => |s| s,
+            else => return e.x.fail(v.line, "class is a string literal", .{}),
+        };
+        const st = try style.parse(e.x, cls, .box, j.line);
+        bits = st.text;
+        for (st.calls.items) |call| try chain.appendSlice(e.x.a, call);
+        if (st.hover) |h| {
+            try chain.appendSlice(e.x.a, try std.fmt.allocPrint(e.x.a, ".hover(ui.Color.hex(0x{x:0>6}))", .{h}));
+        }
+    }
+    const name = try e.tempName("d");
+    try e.line("{{", .{});
+    e.indent += 1;
+    try e.pushScope();
+    try e.line("const {s} = {s};", .{ name, chain.items });
+    try e.line("defer {s}.end();", .{name});
+    return .{ .name = name, .bits = bits };
+}
+
+/// The block a box was opened in, ended.
+fn shut(e: *emit.Emit) diag.Error!void {
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+}
+
+/// `<Scroll class="gap-2 p-4">…</Scroll>`: a column that scrolls vertically
+/// when what is in it is taller than the room it has — a page, a list of
+/// cards, a transcript.
+///
+/// It carries no role of its own. A scroll region is not a list — nothing in
+/// it is a row of one — and every role a reader knows (`ui.access.Role`)
+/// either claims what is inside it, which would read a whole page as one
+/// element, or names what it holds, which would read as it is not. Left
+/// undescribed, what is in it is read as it is; and `access.tree` already
+/// keeps a scrolling box from being taken for a button.
+pub fn scroll(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try boxProps(e, j, &.{}, "class");
+    const box = try open(e, j, "ui.div(c).column().scrollY()");
+    try emit_jsx_mod.children(e, j.children, box.bits);
+    try shut(e);
+}
+
+/// `<SafeArea class="gap-2">…</SafeArea>`: a box padded clear of what the
+/// system draws over the window — the status bar, the home indicator, the
+/// screen's corners — so nothing in it lands under them. Zero on the desktop,
+/// where the system draws nothing over a window's content.
+///
+/// A class is allowed and comes after, as it does on any box: `p-4` replaces
+/// the safe area's padding rather than adding to it (`Div.safeArea` says as
+/// much), which is what an app wants when it pads by hand, and what it must
+/// not do when the system's own insets are the point. It is not a group: what
+/// is in it are still elements of their own, at the edges they were put at.
+pub fn safeArea(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try boxProps(e, j, &.{}, "class");
+    const box = try open(e, j, "ui.div(c).safeArea()");
+    try emit_jsx_mod.children(e, j.children, box.bits);
+    try shut(e);
+}
+
+/// `<Toolbar class="gap-3">…</Toolbar>`: a row of controls across the top of a
+/// screen — as wide as what it is in, its items centred, a small gap between
+/// them and a small padding of its own.
+///
+/// It is one stop for a reader: `ui.access.Role` has no toolbar, and a `group`
+/// is the role that fits, read as the element its controls are in. (`list`
+/// would hold them as rows of a list, which a toolbar's buttons are not.)
+pub fn toolbar(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try boxProps(e, j, &.{}, "class");
+    const box = try open(e, j, "ui.div(c).row().wFull().itemsCenter().gap(2).px(3).py(2)");
+    try e.line("ui.access.describe(c, {s}.index, .{{ .role = .group }});", .{box.name});
+    try emit_jsx_mod.children(e, j.children, box.bits);
+    try shut(e);
+}
+
+/// `<TitleBar title="Tasks">…</TitleBar>`: the top row of a window that draws
+/// its own — the title, a spacer, then the app's trailing controls (a menu
+/// button, a search field, the buttons it puts beside the window's own).
+///
+/// The title is 15 points and semibold; a class that names a size or a weight
+/// (`text-lg`, `font-medium`) has the last word, since a class comes after. A
+/// bar with no `title` draws only its controls, at the trailing edge: an
+/// app-drawn title bar whose window says what the screen is already.
+pub fn titleBar(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try boxProps(e, j, &title_props, "class and title");
+    const title = try controls.words(e, j, "title", "Tasks");
+    const head = try std.fmt.allocPrint(e.x.a, "ui.div(c).row().wFull().itemsCenter().gap(2).px(3).py(2).pl({d})", .{window_buttons});
+    const bar = try open(e, j, head);
+    if (title) |words| {
+        // What the title is drawn with: the class's own text, or the bar's.
+        var bits = bar.bits;
+        bits.size = bits.size orelse 15;
+        bits.weight = bits.weight orelse ".semibold";
+        try e.line("ui.text(c, tsxStr(c, {s}), {s});", .{ words, try emit_jsx_mod.textOpts(e, bits) });
+    }
+    try e.line("ui.spacer(c);", .{});
+    try emit_jsx_mod.children(e, j.children, bar.bits);
+    try shut(e);
+}
