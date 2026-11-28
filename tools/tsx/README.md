@@ -132,7 +132,8 @@ function App() {
   `Tooltip`, `Menu`, `Popover`, `Tree`, `TreeItem`, `Table`, `TableRow`,
   `TableCell`, `Command`, `Combobox`, `Carousel`, `Scroll`, `SafeArea`,
   `Toolbar`, `TitleBar`, `TextView`, `Link`, `HoverCard`, `OtpInput` and
-  `AlertDialog`. A
+  `AlertDialog`, `Calendar`, `DatePicker`, `TimeField`, `DataTable` and
+  `ColorPicker`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -334,6 +335,21 @@ function App() {
   length={6} />` draws a cell a character; and `<AlertDialog open={sure()}
   title="Delete?" message="…" ok="Delete" onOk={…} />` is `kit`'s dialog
   with one button — its words are props, not children.
+- **Days, times, rows and colours**: the framework has no date or colour
+  type, so a day is a `"YYYY-MM-DD"` string signal, a time `"HH:MM"`, and a
+  colour `"#rrggbb"`. `<Calendar value={day()} />` draws a month of cells and
+  writes the day pressed, paging its month in the context rather than writing
+  the value; `<DatePicker>` is a field that opens it; `<TimeField>` steps the
+  minutes of the day it holds by `step` (default 15), wrapping at midnight.
+  `<DataTable rows={tasks()} columns={[{ key: "title", label: "Task", width:
+  2 }]} onRow={(i) => …} />` draws a heading and a row per item — `key` is a
+  field of the row's record, checked at compile time — and `<ColorPicker
+  value={tint()} />` is the theme's colours and a palette, the one the value
+  holds ringed.
+
+  **Known:** the calendar's month grid lays its cells out to the right of its
+  card rather than inside it (`TODO.md` names it); its cells, the day it
+  writes and the month it pages are right, the layout is not.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -456,6 +472,8 @@ root that fills the window says `w-full h-full`.
 | `emit_components.zig` | `Tree`/`TreeItem`, `Table`/`TableRow`/`TableCell`, `Command`, `Combobox` and `Carousel` |
 | `emit_layout.zig` | `Scroll`, `SafeArea`, `Toolbar` and `TitleBar` |
 | `emit_media.zig` | `TextView`, `Link`, `HoverCard`, `OtpInput` and `AlertDialog` |
+| `emit_date.zig` | `Calendar`, `DatePicker` and `TimeField`, and the date maths a grid needs |
+| `emit_data.zig` | `DataTable` (columns checked against the row's record) and `ColorPicker` |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
 | `tests.zig` | the compiler's own tests; `tests_lang.zig`, `tests_pickers.zig`, `tests_kit.zig`, `tests_toast.zig` and `tests_overlay.zig` hold later features |

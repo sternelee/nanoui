@@ -37,6 +37,9 @@
 | HoverCard | `HoverCard` | 悬停延迟开浮层（JSX content）|
 | OtpInput | `OtpInput` | 一格一个字；输入需信号是 buffer |
 | AlertDialog | `AlertDialog` | `kit.dialog` 单按钮 |
+| Calendar / DatePicker / TimeField | `Calendar` / `DatePicker` / `TimeField` | `"YYYY-MM-DD"` / `"HH:MM"` 字符串；日历网格布局待修 |
+| DataTable | `DataTable` | 列名即记录字段，编译期校验 |
+| ColorPicker | `ColorPicker` | 主题色 + 调色板，值为 `"#rrggbb"` |
 
 ## 接下来：kit 已就绪
 
@@ -47,7 +50,7 @@
 
 | nsh | 障碍 |
 |---|---|
-| DataTable（可排序/可调整列） | `Table` 只有布局与角色，没有数据模型 |
+| DataTable 排序 / 列宽拖动 | 现在的 `DataTable` 只有列与行，没有排序与拖动 |
 | 虚拟列表 Combobox | `kit.picker` 的虚拟化还没接（现在是整列画出） |
 | OtpInput | 多格焦点管理 |
 | List（虚拟列表） | `ui.list` 已有，编译器的 `.map` 还没有长列表优化（TODO #4） |
@@ -56,8 +59,6 @@
 
 | nsh | 原因 |
 |---|---|
-| Calendar / DatePicker / TimeField | nanoui 无任何日期类型 |
-| ColorPicker | 无颜色选择控件 |
 | Resizable / SplitView / Dock | `src/ui/dock.zig` 存在，但绑定是窗口级 |
 | Editor / RichEditor / Terminal / Plot / DiffView / EmojiPicker | 各自是一个子系统 |
 | Video / WebView / Shader / Canvas | 平台级，不是组件 |

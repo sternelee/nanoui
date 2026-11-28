@@ -98,6 +98,18 @@ idle app runs no JavaScript, no engine and no GC.
       `Link` (underlined press target; `href` refused, the framework cannot
       open one), `HoverCard` (a panel once the pointer rests), `OtpInput`
       (a cell a character) and `AlertDialog` (the kit's dialog, one button).
+- [x] **Days, times, rows and colours** — `Calendar`, `DatePicker` and
+      `TimeField` over `"YYYY-MM-DD"` / `"HH:MM"` strings (the maths — days in
+      a month, the first weekday, adding days — is written into the preamble
+      only when one is used), `DataTable` (columns naming fields of the row's
+      record, checked at compile time), and `ColorPicker` (a `"#rrggbb"`
+      string).
+- [ ] **The calendar's grid is laid out wrong**: its weekday row and day
+      cells draw to the right of their card instead of inside it, with the
+      cells spilling past the window. The cells, the day written and the
+      month paged are correct; only the boxes are. Reproduce with one
+      `<Calendar>` in a plain column — a fixed-size cell in a `row()` inside
+      a `column()` does not stack as it does elsewhere in the kit.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,
