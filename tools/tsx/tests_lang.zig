@@ -261,15 +261,16 @@ test "a file another file calls is components generic over the state" {
     // A part: the component and its props take the caller's state type, so a
     // view in another file can hand it its own, and the callbacks it is given
     // call back into that file's state.
-    const part = compiler.compileWhere(&x, src, "board.tsx", .{ .parts = true }) catch |err| {
-        std.debug.print("\n[parts] {s} at line {d}: {s}\n", .{ @errorName(err), x.line, x.msg });
-        return err;
-    };
-    try testing.expect(has(part, "pub fn TaskRow_Props(comptime S: type) type {"));
-    try testing.expect(has(part, "onToggle: Callback(S) = .{},"));
-    try testing.expect(has(part, "onRemove: CallbackTask(S) = .{},"));
-    try testing.expect(has(part, "pub fn TaskRow(comptime S: type, s: *S, c: *ui.Context, p: TaskRow_Props(S)) void {"));
+    const part = try compiler.compileWhere(&x, src, "board.tsx", .{ .parts = true });
+    // One container, generic over the state's type: everything inside names
+    // it as `S`, so the caller's own `State` is what these functions take.
+    try testing.expect(has(part, "pub fn parts(comptime S: type) type {"));
+    try testing.expect(has(part, "pub const TaskRow_Props = struct {"));
+    try testing.expect(has(part, "onToggle: Callback = .{},"));
+    try testing.expect(has(part, "onRemove: CallbackTask = .{},"));
+    try testing.expect(has(part, "pub fn TaskRow(s: *S, c: *ui.Context, p: TaskRow_Props) void {"));
     try testing.expect(has(part, "p.onToggle.call(s, c);"));
+    try testing.expect(has(part, "f: ?*const fn (ctx: ?*const anyopaque, s: *S, c: *ui.Context) void = null,"));
     // It has no state of its own, and no view: the file that calls it has.
     try testing.expect(!has(part, "pub const State"));
     try testing.expect(!has(part, "pub fn view"));
@@ -304,9 +305,9 @@ test "a view calls a component from another .tsx through its module" {
     ;
     const unit = try compiler.compileUnit(&x, app, "App.tsx", .{ .io = io, .dir = dir });
     // The part is a module of its own, and the call goes through it.
-    try testing.expect(has(unit.code, "const board = @import(\"board.zig\");"));
-    try testing.expect(has(unit.code, "const Task = board.Task;"));
-    try testing.expect(has(unit.code, "board.TaskRow(State, s, c, .{ .task = Task{ .id = 1, .title = \"Milk\" } });"));
+    try testing.expect(has(unit.code, "const board = @import(\"board.zig\").parts(State);"));
+    try testing.expect(has(unit.code, "pub const Task = board.Task;"));
+    try testing.expect(has(unit.code, "board.TaskRow(s, c, .{ .task = Task{ .id = 1, .title = \"Milk\" } });"));
     // And the file it came from is handed on to be compiled too.
     try testing.expectEqual(@as(usize, 1), unit.parts.len);
     try testing.expectEqualStrings("board", unit.parts[0].alias);

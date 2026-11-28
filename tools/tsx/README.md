@@ -283,6 +283,10 @@ function App() {
   nui-tsx examples/tsx/App.tsx examples/tsx/generated.zig
   # writes generated.zig and board.zig, and every other `./x` it imports
   ```
+
+  `examples/tsx` is split that way: `App.tsx` holds the screen's signals and
+  handlers, `Board.tsx` the toolbar, a row and the list, and both are checked
+  in beside each other.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.

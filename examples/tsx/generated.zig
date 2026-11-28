@@ -5,57 +5,29 @@ const ui = nanoui.ui;
 const motion = ui.motion;
 const kit = nanoui.kit;
 const signal = nanoui.signal;
-const View = nanoui.View;
 const Row = nanoui.Row;
 const Column = nanoui.Column;
 const Text = nanoui.Text;
 const Button = nanoui.Button;
 const Spacer = nanoui.Spacer;
 const Divider = nanoui.Divider;
-const Badge = nanoui.Badge;
 const TextField = nanoui.TextField;
 const Checkbox = nanoui.Checkbox;
 const Select = nanoui.Select;
 const RadioGroup = nanoui.RadioGroup;
 const NumberInput = nanoui.NumberInput;
-const Image = nanoui.Image;
 const Svg = nanoui.Svg;
-const Avatar = nanoui.Avatar;
-const AvatarGroup = nanoui.AvatarGroup;
 const Collapsible = nanoui.Collapsible;
 const Dialog = nanoui.Dialog;
 const Sheet = nanoui.Sheet;
 const Toaster = nanoui.Toaster;
-const Tooltip = nanoui.Tooltip;
+const Board = @import("Board.zig").parts(State);
+pub const Task = Board.Task;
+pub const Priority = Board.Priority;
+pub const Filter = Board.Filter;
 
-/// `./assets/nanoui.png`, embedded at build time.
-const tsx_asset_0 = @embedFile("./assets/nanoui.png");
 /// `./assets/mark.svg`, embedded at build time.
-const tsx_asset_1 = @embedFile("./assets/mark.svg");
-
-/// `Filter`, as the TSX declares it: one of all, open or done.
-pub const Filter = enum {
-    all,
-    open,
-    done,
-};
-
-/// `Priority`, as the TSX declares it: one of low, normal or high.
-pub const Priority = enum {
-    low,
-    normal,
-    high,
-};
-
-/// `Task`, as the TSX declares it.
-pub const Task = struct {
-    id: i32,
-    title: []const u8,
-    done: bool,
-    priority: Priority,
-    estimate: f64,
-    owner: []const u8,
-};
+const tsx_asset_0 = @embedFile("./assets/mark.svg");
 
 /// What a setter replaced, freed by `sweep` at the next frame's start:
 /// the frame that set it may still read the old value.
@@ -233,104 +205,7 @@ fn tsxFmt(c: *ui.Context, comptime fmt: []const u8, args: anytype) []const u8 {
     return std.fmt.allocPrint(c.alloc(), fmt, args) catch "";
 }
 
-pub const Toolbar_Props = struct {
-    title: []const u8,
-    left: i32,
-    onClear: Callback = .{},
-};
-
-pub const TaskRow_Props = struct {
-    task: Task,
-    onToggle: Callback = .{},
-    onRemove: Callback = .{},
-    onSelect: CallbackTask = .{},
-};
-
-pub const TaskList_Props = struct {
-    shown: []const Task,
-    onToggle: CallbackTask = .{},
-    onRemove: CallbackTask = .{},
-    onSelect: CallbackTask = .{},
-};
-
-fn Toolbar(s: *State, c: *ui.Context, p: Toolbar_Props) void {
-    _ = &s;
-    _ = &c;
-    {
-        const d1 = ui.div(c).row().wFull().itemsCenter().gap(8).px(16).py(12).bg(ui.Color.hex(0xffffff)).border(ui.Color.hex(0xe5e7eb));
-        defer d1.end();
-        _ = ui.image(c, .{ .key = "./assets/nanoui.png", .bytes = tsx_asset_0, .box = .{ .w = 20, .h = 20 }, .radius = 6 });
-        ui.text(c, tsxStr(c, p.title), .{ .size = 18, .weight = .semibold, .color = ui.Color.hex(0x111827) });
-        ui.spacer(c);
-        kit.avatarGroup(c, &.{ "Ada", "Bob", "Cy", "Dee" }, .{ .size = 22, .max = 3 });
-        {
-            const tip2 = ui.div(c).row();
-            const over3 = tip2.interaction();
-            {
-                const it4 = ui.button(c, "Clear all", .{ .variant = .ghost });
-                if (it4.clicked) {
-                    p.onClear.call(s, c);
-                }
-            }
-            tip2.end();
-            kit.tooltip(c, over3, "Remove every task", .{ .placement = .bottom, .delay = 0.35 });
-        }
-        ui.badge(c, tsxFmt(c, "{} left", .{p.left}), ui.Color.hex(0x2563eb));
-    }
-}
-
-fn TaskRow(s: *State, c: *ui.Context, p: TaskRow_Props) void {
-    _ = &s;
-    _ = &c;
-    {
-        const d5 = ui.div(c).row().wFull().itemsCenter().gap(12).px(12).py(8).bg(ui.Color.hex(0xffffff)).rounded(12);
-        defer d5.end();
-        {
-            const it6 = ui.button(c, (if (p.task.done) "Undo" else "Done"), .{ .variant = .ghost });
-            if (it6.clicked) {
-                p.onToggle.call(s, c);
-            }
-        }
-        {
-            const it7 = ui.button(c, p.task.title, .{ .variant = .ghost });
-            if (it7.clicked) {
-                return p.onSelect.call(s, c, p.task);
-            }
-        }
-        _ = kit.avatar(c, .{ .name = p.task.owner, .size = 20 });
-        ui.spacer(c);
-        ui.text(c, tsxStr(c, p.task.priority), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
-        ui.text(c, tsxStr(c, tsxFmt(c, "{} min", .{p.task.estimate})), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
-        ui.text(c, tsxStr(c, (if (p.task.done) "done" else "open")), .{ .size = 12, .color = ui.Color.hex(0x9ca3af) });
-        {
-            const it8 = ui.button(c, "Remove", .{ .variant = .ghost });
-            if (it8.clicked) {
-                p.onRemove.call(s, c);
-            }
-        }
-    }
-}
-
-fn TaskList(s: *State, c: *ui.Context, p: TaskList_Props) void {
-    _ = &s;
-    _ = &c;
-    {
-        const d9 = ui.div(c).column().wFull().gap(8);
-        defer d9.end();
-        for (p.shown) |t| {
-            ui.keyInt(c, @intCast(t.id));
-            {
-                const ctx11 = c.alloc().create(cb10_Ctx) catch return;
-                ctx11.* = .{ .f0 = p.onToggle, .f1 = t };
-                const ctx13 = c.alloc().create(cb12_Ctx) catch return;
-                ctx13.* = .{ .f0 = p.onRemove, .f1 = t };
-                TaskRow(s, c, .{ .task = t, .onToggle = .{ .ctx = ctx11, .f = cb10 }, .onRemove = .{ .ctx = ctx13, .f = cb12 }, .onSelect = p.onSelect });
-            }
-        }
-    }
-}
-
-fn App(s: *State, c: *ui.Context) void {
+pub fn App(s: *State, c: *ui.Context) void {
     _ = &s;
     _ = &c;
     var open_count: i32 = 0;
@@ -344,22 +219,22 @@ fn App(s: *State, c: *ui.Context) void {
         }
     }
     {
-        const d16 = ui.div(c).column().wFull().hFull().itemsStretch().gap(8).p(16).bg(ui.Color.hex(0xf9fafb));
-        defer d16.end();
-        Toolbar(s, c, .{ .title = "Tasks", .left = open_count, .onClear = .{ .f = cb17 } });
+        const d3 = ui.div(c).column().wFull().hFull().itemsStretch().gap(8).p(16).bg(ui.Color.hex(0xf9fafb));
+        defer d3.end();
+        Board.Toolbar(s, c, .{ .title = "Tasks", .left = open_count, .onClear = .{ .f = cb4 } });
         {
-            const d18 = ui.div(c).row().itemsCenter().gap(8);
-            defer d18.end();
+            const d5 = ui.div(c).row().itemsCenter().gap(8);
+            defer d5.end();
             {
-                const it19 = ui.textField(c, &s.draft, .{ .placeholder = "New task", .width = .{ .px = 150 } });
-                if (it19.submitted) {
-                    add14(null, s, c);
+                const it6 = ui.textField(c, &s.draft, .{ .placeholder = "New task", .width = .{ .px = 150 } });
+                if (it6.submitted) {
+                    add1(null, s, c);
                 }
             }
             {
-                const it20 = ui.button(c, "Add", .{ .variant = .primary });
-                if (it20.clicked) {
-                    add14(null, s, c);
+                const it7 = ui.button(c, "Add", .{ .variant = .primary });
+                if (it7.clicked) {
+                    add1(null, s, c);
                 }
             }
             ui.spacer(c);
@@ -379,8 +254,8 @@ fn App(s: *State, c: *ui.Context) void {
             _ = kit.numberInput(c, &s.estimate, .{ .min = 5, .max = 120, .step = 5, .width = 90 });
         }
         {
-            const d21 = ui.div(c).row().itemsCenter().gap(8);
-            defer d21.end();
+            const d8 = ui.div(c).row().itemsCenter().gap(8);
+            defer d8.end();
             {
                 const opts: []const []const u8 = &.{ "all", "open", "done" };
                 var chosen: ?usize = null;
@@ -417,13 +292,13 @@ fn App(s: *State, c: *ui.Context) void {
         }
         if (@as(i32, @intCast(s.tasks.len)) == 0) {
             {
-                const d23 = ui.div(c).column().wFull().itemsCenter().gap(8).py(24);
-                defer d23.end();
-                _ = ui.svg(c, .{ .key = "./assets/mark.svg", .bytes = tsx_asset_1, .size = 32, .color = ui.Color.hex(0xd1d5db) });
+                const d10 = ui.div(c).column().wFull().itemsCenter().gap(8).py(24);
+                defer d10.end();
+                _ = ui.svg(c, .{ .key = "./assets/mark.svg", .bytes = tsx_asset_0, .size = 32, .color = ui.Color.hex(0xd1d5db) });
                 ui.text(c, tsxStr(c, "No tasks yet"), .{ .size = 14, .color = ui.Color.hex(0x6b7280) });
             }
         } else {
-            TaskList(s, c, .{ .shown = (blk: {
+            Board.TaskList(s, c, .{ .shown = (blk: {
                 var blk_l: std.ArrayList(Task) = .empty;
                 for ((blk2: {
                     var blk2_l: std.ArrayList(Task) = .empty;
@@ -435,19 +310,19 @@ fn App(s: *State, c: *ui.Context) void {
                     if (s.show_done or !(t.done)) blk_l.append(c.alloc(), t) catch {};
                 }
                 break :blk blk_l.items;
-            }), .onToggle = .{ .f = cb24 }, .onRemove = .{ .f = cb25 }, .onSelect = .{ .f = cb26 } });
+            }), .onToggle = .{ .f = cb11 }, .onRemove = .{ .f = cb12 }, .onSelect = .{ .f = cb13 } });
         }
         ui.divider(c);
-        if (kit.collapsible(c, "tsx_collapsible_0", "Summary", &s.summary)) |sec27| {
-            defer sec27.end();
+        if (kit.collapsible(c, "tsx_collapsible_0", "Summary", &s.summary)) |sec14| {
+            defer sec14.end();
             ui.text(c, tsxStr(c, tsxFmt(c, "{} tasks", .{@as(i32, @intCast(s.tasks.len))})), .{ .size = 12, .color = ui.Color.hex(0x9ca3af), .mono = true });
             ui.text(c, tsxStr(c, (if (std.mem.eql(u8, s.selected, "")) "none selected" else s.selected)), .{ .size = 12, .color = ui.Color.hex(0x6b7280) });
         }
-        if (kit.dialog(c, "tsx_dialog_0", &s.confirm, .{ .title = "Clear all tasks?", .description = "This cannot be undone.", .ok = "Clear", .cancel = "Keep", .ok_variant = .danger, .overlay_closable = true, .close_button = true })) |dlg28| {
+        if (kit.dialog(c, "tsx_dialog_0", &s.confirm, .{ .title = "Clear all tasks?", .description = "This cannot be undone.", .ok = "Clear", .cancel = "Keep", .ok_variant = .danger, .overlay_closable = true, .close_button = true })) |dlg15| {
             ui.text(c, tsxStr(c, tsxFmt(c, "{} tasks will be removed.", .{@as(i32, @intCast(s.tasks.len))})), .{ .size = 14, .color = ui.Color.hex(0x6b7280) });
-            switch (dlg28.end()) {
+            switch (dlg15.end()) {
                 .ok => {
-                    clear15(null, s, c);
+                    clear2(null, s, c);
                 },
                 .cancel => {
                     s.confirm = false;
@@ -455,13 +330,13 @@ fn App(s: *State, c: *ui.Context) void {
                 .none => {},
             }
         }
-        if (kit.sheet(c, "tsx_sheet_0", &s.detail, .{ .side = .right, .size = 280, .title = "Task" })) |panel29| {
-            defer panel29.end();
+        if (kit.sheet(c, "tsx_sheet_0", &s.detail, .{ .side = .right, .size = 280, .title = "Task" })) |panel16| {
+            defer panel16.end();
             ui.text(c, tsxStr(c, s.selected), .{ .size = 16, .weight = .semibold, .color = ui.Color.hex(0x111827) });
             ui.text(c, tsxStr(c, "Opened from its row: the same title, in the panel."), .{ .size = 12, .color = ui.Color.hex(0x6b7280) });
             {
-                const it30 = ui.button(c, "Close", .{ .variant = .ghost });
-                if (it30.clicked) {
+                const it17 = ui.button(c, "Close", .{ .variant = .ghost });
+                if (it17.clicked) {
                     s.detail = false;
                 }
             }
@@ -481,31 +356,7 @@ const CallbackTask = struct {
     }
 };
 
-const cb10_Ctx = struct {
-    f0: CallbackTask,
-    f1: Task,
-};
-fn cb10(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
-    _ = &ctx;
-    _ = &s;
-    _ = &c;
-    const cap: *const cb10_Ctx = @ptrCast(@alignCast(ctx.?));
-    return cap.f0.call(s, c, cap.f1);
-}
-
-const cb12_Ctx = struct {
-    f0: CallbackTask,
-    f1: Task,
-};
-fn cb12(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
-    _ = &ctx;
-    _ = &s;
-    _ = &c;
-    const cap: *const cb12_Ctx = @ptrCast(@alignCast(ctx.?));
-    return cap.f0.call(s, c, cap.f1);
-}
-
-fn add14(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
+fn add1(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
@@ -525,7 +376,7 @@ fn add14(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
     }
 }
 
-fn clear15(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
+fn clear2(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
@@ -537,14 +388,14 @@ fn clear15(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
     }
 }
 
-fn cb17(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
+fn cb4(ctx: ?*const anyopaque, s: *State, c: *ui.Context) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
     s.confirm = true;
 }
 
-fn cb24(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb11(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
@@ -561,7 +412,7 @@ fn cb24(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     }));
 }
 
-fn cb25(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb12(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;
@@ -574,7 +425,7 @@ fn cb25(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     }));
 }
 
-fn cb26(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
+fn cb13(ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: Task) void {
     _ = &ctx;
     _ = &s;
     _ = &c;

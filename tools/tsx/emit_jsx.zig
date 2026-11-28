@@ -110,7 +110,7 @@ fn componentCall(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
         // A component another file holds is called through its module, and
         // handed this file's state.
         if (e.moduleOf(j.name)) |m| {
-            try e.line("{s}.{s}({s}, s, c);", .{ m, j.name, e.st });
+            try e.line("{s}.{s}(s, c);", .{ m, j.name });
         } else try e.line("{s}(s, c);", .{j.name});
         return;
     }
@@ -228,7 +228,7 @@ fn componentCall(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     }
     const joined = try joinFields(e.x.a, fields.items);
     const call = if (e.moduleOf(j.name)) |m|
-        try std.fmt.allocPrint(e.x.a, "{s}.{s}({s}, s, c, .{{ {s} }})", .{ m, j.name, e.st, joined })
+        try std.fmt.allocPrint(e.x.a, "{s}.{s}(s, c, .{{ {s} }})", .{ m, j.name, joined })
     else
         try std.fmt.allocPrint(e.x.a, "{s}(s, c, .{{ {s} }})", .{ j.name, joined });
     try e.line("{s};", .{call});

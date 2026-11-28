@@ -357,10 +357,12 @@ pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8, where: ima
         } else if (partOf(parts, imp.path)) |part| {
             // Another .tsx: its components are called through the module, and
             // the other names it exports (its types) are aliased.
-            try e.line("const {s} = @import(\"{s}.zig\");", .{ part.alias, part.alias });
+            try e.line("const {s} = @import(\"{s}.zig\").parts({s});", .{ part.alias, part.alias, e.st });
             for (imp.names) |n| {
                 if (e.external.get(n) != null) continue;
-                try e.line("const {s} = {s}.{s};", .{ n, part.alias, n });
+                // A name that is not a component is the part's type: aliased
+                // here, and `pub` so a test can name it too.
+                try e.line("pub const {s} = {s}.{s};", .{ n, part.alias, n });
             }
         } else {
             if (imp.alias) |a| try e.line("const {s} = @import(\"{s}\");", .{ a, imp.path });
@@ -372,6 +374,14 @@ pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8, where: ima
     try e.line("", .{});
     // A picture's bytes are known only once the elements are written, so its
     // consts are put here: after the imports, before the unions.
+    // A part is one generic container: everything below is written inside
+    // `parts(comptime S: type)`, so its components, props and callbacks name
+    // the caller's state as `S` without each of them being generic.
+    if (e.generic) {
+        try e.line("pub fn parts(comptime S: type) type {{", .{});
+        try e.line("    return struct {{", .{});
+        e.indent += 2;
+    }
     e.assets_at = e.out.items.len;
     try state_emit.unions(&e, prog.unions);
     try state_emit.interfaces(&e, prog.interfaces);
@@ -395,6 +405,11 @@ pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8, where: ima
         if (e.props.get(root)) |ps| if (ps.len > 0) return x.fail(prog.components[0].line, "'{s}' is the root: it takes no props", .{root});
         try e.line("{s}(s, c);", .{root});
         e.indent -= 1;
+        try e.line("}}", .{});
+    }
+    if (e.generic) {
+        e.indent -= 2;
+        try e.line("    }};", .{});
         try e.line("}}", .{});
     }
     const asset_consts = try e.assets.consts(&e);
@@ -425,27 +440,14 @@ fn helpers(e: *Emit) diag.Error!void {
         // A component's callback: its call site's context, and the function.
         try e.line("/// A callback a component is given: what its call site captured, and", .{});
         try e.line("/// the function, which takes it and the state.", .{});
-        if (e.generic) {
-            try e.line("pub fn Callback(comptime S: type) type {{", .{});
-            try e.line("    return struct {{", .{});
-            try e.line("        ctx: ?*const anyopaque = null,", .{});
-            try e.line("        f: ?*const fn (ctx: ?*const anyopaque, s: *S, c: *ui.Context) void = null,", .{});
-            try e.line("", .{});
-            try e.line("        pub fn call(self: @This(), s: *S, c: *ui.Context) void {{", .{});
-            try e.line("            if (self.f) |f| f(self.ctx, s, c);", .{});
-            try e.line("        }}", .{});
-            try e.line("    }};", .{});
-            try e.line("}}", .{});
-        } else {
-            try e.line("const Callback = struct {{", .{});
-            try e.line("    ctx: ?*const anyopaque = null,", .{});
-            try e.line("    f: ?*const fn (ctx: ?*const anyopaque, s: *State, c: *ui.Context) void = null,", .{});
-            try e.line("", .{});
-            try e.line("    pub fn call(self: Callback, s: *State, c: *ui.Context) void {{", .{});
-            try e.line("        if (self.f) |f| f(self.ctx, s, c);", .{});
-            try e.line("    }}", .{});
-            try e.line("}};", .{});
-        }
+        try e.line("const Callback = struct {{", .{});
+        try e.line("    ctx: ?*const anyopaque = null,", .{});
+        try e.line("    f: ?*const fn (ctx: ?*const anyopaque, s: *{s}, c: *ui.Context) void = null,", .{e.st});
+        try e.line("", .{});
+        try e.line("    pub fn call(self: Callback, s: *{s}, c: *ui.Context) void {{", .{e.st});
+        try e.line("        if (self.f) |f| f(self.ctx, s, c);", .{});
+        try e.line("    }}", .{});
+        try e.line("}};", .{});
         try e.line("", .{});
     }
     try e.line("/// A string for a widget: a string is itself, anything else is its text.", .{});
@@ -504,27 +506,14 @@ fn callbackStructs(e: *Emit) diag.Error!void {
         const arg = try e.types.zig(ty, 0);
         const name = try std.fmt.allocPrint(e.x.a, "Callback{s}", .{try types_mod.Types.suffix(e.x.a, ty)});
         try e.line("/// A callback a component is given, called with a {s}.", .{arg});
-        if (e.generic) {
-            try e.line("pub fn {s}(comptime S: type) type {{", .{name});
-            try e.line("    return struct {{", .{});
-            try e.line("        ctx: ?*const anyopaque = null,", .{});
-            try e.line("        f: ?*const fn (ctx: ?*const anyopaque, s: *S, c: *ui.Context, arg: {s}) void = null,", .{arg});
-            try e.line("", .{});
-            try e.line("        pub fn call(self: @This(), s: *S, c: *ui.Context, arg: {s}) void {{", .{arg});
-            try e.line("            if (self.f) |f| f(self.ctx, s, c, arg);", .{});
-            try e.line("        }}", .{});
-            try e.line("    }};", .{});
-            try e.line("}}", .{});
-        } else {
-            try e.line("const {s} = struct {{", .{name});
-            try e.line("    ctx: ?*const anyopaque = null,", .{});
-            try e.line("    f: ?*const fn (ctx: ?*const anyopaque, s: *State, c: *ui.Context, arg: {s}) void = null,", .{arg});
-            try e.line("", .{});
-            try e.line("    pub fn call(self: {s}, s: *State, c: *ui.Context, arg: {s}) void {{", .{ name, arg });
-            try e.line("        if (self.f) |f| f(self.ctx, s, c, arg);", .{});
-            try e.line("    }}", .{});
-            try e.line("}};", .{});
-        }
+        try e.line("const {s} = struct {{", .{name});
+        try e.line("    ctx: ?*const anyopaque = null,", .{});
+        try e.line("    f: ?*const fn (ctx: ?*const anyopaque, s: *{s}, c: *ui.Context, arg: {s}) void = null,", .{ e.st, arg });
+        try e.line("", .{});
+        try e.line("    pub fn call(self: {s}, s: *{s}, c: *ui.Context, arg: {s}) void {{", .{ name, e.st, arg });
+        try e.line("        if (self.f) |f| f(self.ctx, s, c, arg);", .{});
+        try e.line("    }}", .{});
+        try e.line("}};", .{});
         try e.line("", .{});
     }
 }

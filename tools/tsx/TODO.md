@@ -114,11 +114,10 @@ idle app runs no JavaScript, no engine and no GC.
 
 In the order that keeps the biggest screens unblocked.
 
-`examples/tsx/generated.zig` is at 591 of the 600 lines `zig build lines`
-allows: the next element does not fit. Either the compiler learns to read a
-component from another `.tsx` (it reads only `./x.zig` beside the view
-today), or the example shows less. `Menu` and `Popover` are built and
-tested but not in the example for that reason.
+The example is now two files — `App.tsx` (the screen: signals, handlers) and
+`Board.tsx` (the toolbar, a row, the list) — so `generated.zig` is 442 lines
+and the line check has room again. `Menu` and `Popover` are built and tested
+but not in the example yet; they fit now.
 
 The element set is being widened toward nsh (see [nsh.dev/elements](https://nsh.dev/elements)).
 **[ELEMENTS.md](ELEMENTS.md)** maps each of its elements to what nanoui has,

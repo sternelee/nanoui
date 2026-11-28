@@ -31,7 +31,7 @@ fn cbType(e: *Emit, t: ast.Type) diag.Error![]const u8 {
         .callback_of => try e.types.callbackName(e.x.a, t),
         else => return e.x.fail(0, "a callback's type", .{}),
     };
-    return if (e.generic) try std.fmt.allocPrint(e.x.a, "{s}(S)", .{base}) else base;
+    return base;
 }
 
 pub fn writeCallbacks(e: *Emit) diag.Error!void {
@@ -86,9 +86,9 @@ fn captureType(e: *Emit, b: Binding) diag.Error![]const u8 {
 
 pub fn component(e: *Emit, c: ast.Component) diag.Error!void {
     const takes = c.props.len > 0;
-    if (e.generic) {
-        if (takes) try e.line("pub fn {s}(comptime S: type, s: *S, c: *ui.Context, p: {s}_Props(S)) void {{", .{ c.name, c.name }) else try e.line("pub fn {s}(comptime S: type, s: *S, c: *ui.Context) void {{", .{c.name});
-    } else if (takes) try e.line("fn {s}(s: *State, c: *ui.Context, p: {s}_Props) void {{", .{ c.name, c.name }) else try e.line("fn {s}(s: *State, c: *ui.Context) void {{", .{c.name});
+    if (takes) {
+        try e.line("pub fn {s}(s: *{s}, c: *ui.Context, p: {s}_Props) void {{", .{ c.name, e.st, c.name });
+    } else try e.line("pub fn {s}(s: *{s}, c: *ui.Context) void {{", .{ c.name, e.st });
     e.indent += 1;
     try e.pushScope();
     try e.declare("c", "c", null);
@@ -122,23 +122,26 @@ pub fn propsStruct(e: *Emit, c: ast.Component) diag.Error!void {
     if (c.props.len == 0) return;
     // In a unit another file calls, the props hold callbacks of *its* state,
     // so the struct is a function of the state's type.
-    if (e.generic) {
-        try e.line("pub fn {s}_Props(comptime S: type) type {{", .{c.name});
-        try e.line("    return struct {{", .{});
-    } else try e.line("pub const {s}_Props = struct {{", .{c.name});
-    const pad: []const u8 = if (e.generic) "        " else "    ";
+    try e.line("pub const {s}_Props = struct {{", .{c.name});
+    const pad: []const u8 = "    ";
     for (c.props) |p| {
         const t = p.ty orelse .callback;
         const known = t == .callback or t == .callback_of or t == .children;
+        // A prop's callback type is needed here even when this file creates
+        // none of them: the caller passes one in.
+        if (t == .callback_of) {
+            var seen = false;
+            for (e.callback_args.items) |x| if (x.eql(t.callback_of.*)) {
+                seen = true;
+            };
+            if (!seen) try e.callback_args.append(e.x.a, t.callback_of.*);
+        }
         const ty = if (known) try cbType(e, t) else try e.types.zig(t, p.line);
         if (known) {
             try e.line("{s}{s}: {s} = .{{}},", .{ pad, p.name, ty });
         } else try e.line("{s}{s}: {s},", .{ pad, p.name, ty });
     }
-    if (e.generic) {
-        try e.line("    }};", .{});
-        try e.line("}}", .{});
-    } else try e.line("}};", .{});
+    try e.line("}};", .{});
     try e.line("", .{});
 }
 

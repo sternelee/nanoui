@@ -206,12 +206,18 @@ test "generated.zig is what the compiler makes of App.tsx" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var x: compiler.diag.Ctx = .{ .a = arena.allocator() };
-    const out = compiler.compile(&x, @embedFile("App.tsx"), "App.tsx") catch {
+    // The view and the file it imports are two units: both are compiled, and
+    // each is compared with the Zig checked in beside it.
+    const io = std.Io.Threaded.global_single_threaded.io();
+    const unit = compiler.compileUnit(&x, @embedFile("App.tsx"), "App.tsx", .{ .dir = "examples/tsx", .io = io }) catch {
         std.debug.print("compile failed at line {d}: {s}\n", .{ x.line, x.msg });
         return error.CompileFailed;
     };
     const a = arena.allocator();
-    try testing.expectEqualStrings(try tokens(a, @embedFile("generated.zig")), try tokens(a, out));
+    try testing.expectEqualStrings(try tokens(a, @embedFile("generated.zig")), try tokens(a, unit.code));
+    try testing.expectEqual(@as(usize, 1), unit.parts.len);
+    const board = try compiler.compileWhere(&x, @embedFile("Board.tsx"), "Board.tsx", .{ .dir = "examples/tsx", .io = io, .parts = true });
+    try testing.expectEqualStrings(try tokens(a, @embedFile("Board.zig")), try tokens(a, board));
 }
 
 /// Clicks the middle of the icon named `name`: the number input's `minus`

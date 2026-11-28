@@ -201,7 +201,9 @@ pub fn build(b: *std.Build) void {
     tsx_gen.addArgs(&.{ "examples/tsx/App.tsx", "examples/tsx/generated.zig" });
     tsx_gen.setCwd(b.path("."));
     // The compiler writes readable Zig; `zig fmt` has the last word on layout.
-    const tsx_fmt = b.addSystemCommand(&.{ b.graph.zig_exe, "fmt", "examples/tsx/generated.zig" });
+    // The view, and the parts it imports: the compiler writes one .zig per
+    // `.tsx` file the view names.
+    const tsx_fmt = b.addSystemCommand(&.{ b.graph.zig_exe, "fmt", "examples/tsx/generated.zig", "examples/tsx/Board.zig" });
     tsx_fmt.step.dependOn(&tsx_gen.step);
     b.step("tsx", "Compile examples/tsx/App.tsx to Zig").dependOn(&tsx_fmt.step);
 
