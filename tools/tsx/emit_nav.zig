@@ -28,7 +28,8 @@ const item_wording = pickers.Wording{
     .not_array = "a <{s}>'s items are an array of strings: items={{[\"All\", \"Open\"]}}",
     .empty = "a <{s}> needs at least one item",
     .spread = "a <{s}>'s items are written out: a spread names no tab",
-    .not_string = "a <{s}>'s items are strings",
+    .not_item = "a <{s}>'s items are strings",
+    .missing = "<{s}> needs items={{[\"a\", \"b\"]}}",
 };
 
 /// `<Tabs items={["All", "Open"]} value={filter()} variant="pill" size="sm" />`:

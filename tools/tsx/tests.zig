@@ -26,6 +26,7 @@ test {
     _ = @import("tests_kit.zig");
     _ = @import("tests_toast.zig");
     _ = @import("tests_layout.zig");
+    _ = @import("tests_types.zig");
     _ = @import("tests_media.zig");
     _ = @import("tests_data.zig");
     _ = @import("tests_date.zig");

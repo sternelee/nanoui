@@ -17,6 +17,18 @@ Where the work stands, and what is next: [TODO.md](TODO.md).
 matches what `App.tsx` compiles to (`examples/tsx/tests.zig`), so a change to
 the TSX without `zig build tsx` is caught, as is a change to the compiler.
 
+`examples/tsx/nanoui.d.ts` is what an editor reads: every element with its
+props, and the `signal` it binds to. It is written by hand, and kept honest
+both ways — `examples/tsx/Types.tsx` uses every element and every prop the
+file declares, and a test compiles it (so a prop promised there and refused
+here fails), while another test names any element the compiler has and the
+file does not. Two things TypeScript cannot know are noted there: `Each`'s
+`as` binds a name the compiler resolves, and the arrays a picker takes
+(`options`, `items`, `names`, `values`, `panels`) are written where they are,
+not read from a signal.
+
+    tsc --noEmit --strict --jsx preserve --target es2020 examples/tsx/Types.tsx
+
 Three more screens exist for what those tests cannot say: with the compiler's
 own tests asserting the text it writes, a box in the wrong place stays green.
 `Smoke.tsx`, `SmokeMore.tsx` and `SmokeDraw.tsx` put every element once on a
@@ -552,6 +564,7 @@ root that fills the window says `w-full h-full`.
 | `emit_data.zig` … `plot`, `diffView` | `Plot` over `kit.plot`, and `DiffView` over `kit.diff` |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
+| `nanoui.d.ts` | the app's editor types; `Types.tsx` exercises every prop of them |
 | `tests_smoke.zig` | every element once per screen: `Smoke.tsx`, `SmokeMore.tsx`, `SmokeDraw.tsx` |
 | `tests.zig` | the compiler's own tests; `tests_lang.zig`, `tests_pickers.zig`, `tests_kit.zig`, `tests_toast.zig` and `tests_overlay.zig` hold later features |
 | `ELEMENTS.md` | nsh's element set mapped to what nanoui has, and what each gap needs |

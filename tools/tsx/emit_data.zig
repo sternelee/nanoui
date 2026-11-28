@@ -17,6 +17,7 @@ const diag = @import("diag.zig");
 const emit = @import("emit.zig");
 const style = @import("style.zig");
 const controls = @import("emit_controls.zig");
+const pickers = @import("emit_pickers.zig");
 const emit_jsx_mod = @import("emit_jsx.zig");
 
 /// What a `<DataTable>` takes: the records it draws, the columns over them,
@@ -273,6 +274,20 @@ pub fn colorPicker(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     try e.line("}}", .{});
 }
 
+/// A `Plot`'s values are numbers, and its own sentence for one that is not.
+const plot_wording = pickers.Wording{
+    .missing = "a <{s}> needs values={{[0.2, 0.7, 0.4]}}: the numbers it draws",
+    .not_array = "a <{s}>'s values are an array of numbers: values={{[0.2, 0.7]}}",
+    .empty = "a <{s}>'s values are an array of numbers: values={{[0.2, 0.7]}}",
+    .spread = "a <{s}>'s values are written out: a spread names none",
+    .not_item = "a <{s}>'s values are numbers: values={{[0.2, 0.7]}}",
+};
+
+/// One of a `Plot`'s numbers.
+fn oneValue(e: *emit.Emit, ex: *ast.Expr) diag.Error![]const u8 {
+    return emit.expr(e, ex);
+}
+
 const plot_props = [_][]const u8{ "values", "kind", "height", "min", "max", "grid", "labels" };
 const plot_kinds = [_][]const u8{ "line", "area", "bars", "dot" };
 
@@ -281,25 +296,9 @@ const plot_kinds = [_][]const u8{ "line", "area", "bars", "dot" };
 /// numbers is not a type the compiler has yet.
 pub fn plot(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     try controls.refused(e, j, &plot_props, "values, kind, height, min, max, grid and labels", "say height={120} instead", "a <{s}> is empty: it draws the series it is given");
-    const values = j.prop("values") orelse
-        return e.x.fail(j.line, "a <Plot> needs values={{[0.2, 0.7, 0.4]}}: the numbers it draws", .{});
-    if (values.kind != .array or values.kind.array.len == 0)
-        return e.x.fail(values.line, "a <Plot>'s values are an array of numbers: values={{[0.2, 0.7]}}", .{});
-    var list: std.ArrayList(u8) = .empty;
-    for (values.kind.array, 0..) |item, i| {
-        const ex = switch (item) {
-            .expr => |ex| ex,
-            .spread => return e.x.fail(values.line, "a <Plot>'s values are written out: a spread names none", .{}),
-        };
-        switch (ex.kind) {
-            .number, .decimal => {},
-            else => return e.x.fail(ex.line, "a <Plot>'s values are numbers: values={{[0.2, 0.7]}}", .{}),
-        }
-        if (i > 0) try list.appendSlice(e.x.a, ", ");
-        try list.appendSlice(e.x.a, try emit.expr(e, ex));
-    }
+    const list = try pickers.literal(e, j, "values", plot_wording, .number, oneValue);
     var series: std.ArrayList([]const u8) = .empty;
-    try series.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".values = &.{{ {s} }}", .{list.items}));
+    try series.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".values = &.{{ {s} }}", .{list}));
     if (j.prop("kind")) |v| {
         const at = try controls.nameOf(e, v, "kind", &plot_kinds, "line, area, bars or dot");
         try series.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".kind = .{s}", .{at}));

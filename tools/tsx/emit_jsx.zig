@@ -27,7 +27,8 @@ const Kind = enum { view, row, column, text, button, spacer, divider, badge, pro
 
 const Entry = struct { name: []const u8, kind: Kind };
 
-const builtins = [_]Entry{
+/// Every element the compiler knows, by name: what the declarations cover.
+pub const builtins = [_]Entry{
     .{ .name = "View", .kind = .view },                .{ .name = "Row", .kind = .row },
     .{ .name = "Column", .kind = .column },            .{ .name = "Text", .kind = .text },
     .{ .name = "Button", .kind = .button },            .{ .name = "Spacer", .kind = .spacer },

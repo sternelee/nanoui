@@ -16,6 +16,7 @@ const std = @import("std");
 const ast = @import("ast.zig");
 const diag = @import("diag.zig");
 const emit = @import("emit.zig");
+const pickers = @import("emit_pickers.zig");
 const style = @import("style.zig");
 const controls = @import("emit_controls.zig");
 
@@ -262,6 +263,30 @@ pub fn navStack(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     try e.line("}}", .{});
 }
 
+/// A dock's panels are `{ title }` each, and a panel without one has no tab.
+const panels_wording = pickers.Wording{
+    .missing = "a <{s}> needs panels={{[{{ title: \"Editor\" }}]}}: the tabs it draws",
+    .not_array = "a <{s}>'s panels are an array of {{ title }}: panels={{[{{ title: \"Editor\" }}]}}",
+    .empty = "a <{s}>'s panels are an array of {{ title }}: panels={{[{{ title: \"Editor\" }}]}}",
+    .spread = "a <{s}>'s panels are written out: a spread names none",
+    .not_item = "a <{s}>'s panels are {{ title: \"Editor\" }}",
+};
+
+/// One panel: its title, which is its tab's words.
+fn onePanel(e: *emit.Emit, ex: *ast.Expr) diag.Error![]const u8 {
+    if (ex.kind != .object) return e.x.fail(ex.line, "a panel is {{ title: \"Editor\" }}", .{});
+    for (ex.kind.object.fields) |f| {
+        if (!std.mem.eql(u8, f.name, "title")) continue;
+        if (f.value.kind != .string) return e.x.fail(f.value.line, "a panel's title is a string: title=\"Editor\"", .{});
+        return std.fmt.allocPrint(e.x.a, ".{{ .title = {s} }}", .{try emit.quote(e.x.a, f.value.kind.string)});
+    }
+    return e.x.fail(ex.line, "a panel needs title=\"Editor\": the tab's words", .{});
+}
+
+fn dock_panels(e: *emit.Emit, j: *ast.Jsx) diag.Error![]const u8 {
+    return pickers.literal(e, j, "panels", panels_wording, .object, onePanel);
+}
+
 const dock_props = [_][]const u8{ "panels", "height", "content" };
 
 /// `<DockArea panels={[{ title: "Editor" }, { title: "Outline" }]} height={300}
@@ -270,28 +295,7 @@ const dock_props = [_][]const u8{ "panels", "height", "content" };
 /// the panel's place in the list.
 pub fn dockArea(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     try controls.refused(e, j, &dock_props, "panels, height and content", "say height={300} instead", "a <{s}> is empty: its panels are the panels={{[{{ title: \"Editor\" }}]}} it is given");
-    const panels = j.prop("panels") orelse
-        return e.x.fail(j.line, "a <DockArea> needs panels={{[{{ title: \"Editor\" }}]}}", .{});
-    if (panels.kind != .array or panels.kind.array.len == 0)
-        return e.x.fail(panels.line, "a <DockArea>'s panels are an array of {{ title }}: panels={{[{{ title: \"Editor\" }}]}}", .{});
-    var list: std.ArrayList(u8) = .empty;
-    for (panels.kind.array, 0..) |item, i| {
-        const ex = switch (item) {
-            .expr => |ex| ex,
-            .spread => return e.x.fail(panels.line, "a <DockArea>'s panels are written out: a spread names none", .{}),
-        };
-        if (ex.kind != .object) return e.x.fail(ex.line, "a panel is {{ title: \"Editor\" }}", .{});
-        var title: ?[]const u8 = null;
-        for (ex.kind.object.fields) |f| {
-            if (!std.mem.eql(u8, f.name, "title")) continue;
-            const v = f.value;
-            if (v.kind != .string) return e.x.fail(v.line, "a panel's title is a string: title=\"Editor\"", .{});
-            title = try emit.expr(e, v);
-        }
-        const t = title orelse return e.x.fail(ex.line, "a panel needs title=\"Editor\": the tab's words", .{});
-        if (i > 0) try list.appendSlice(e.x.a, ", ");
-        try list.appendSlice(e.x.a, try std.fmt.allocPrint(e.x.a, ".{{ .title = {s} }}", .{t}));
-    }
+    const list = try dock_panels(e, j);
     const content = j.prop("content") orelse
         return e.x.fail(j.line, "a <DockArea> needs content={{(p) => <Column>…</Column>}}: what a panel holds", .{});
     if (content.kind != .arrow) return e.x.fail(content.line, "a <DockArea>'s content is an arrow: content={{(p) => …}}", .{});
@@ -309,7 +313,7 @@ pub fn dockArea(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     try e.line("{{", .{});
     e.indent += 1;
     try e.pushScope();
-    try e.line("const {s}: []const kit.dock_area.Panel = &.{{ {s} }};", .{ array, list.items });
+    try e.line("const {s}: []const kit.dock_area.Panel = &.{{ {s} }};", .{ array, list });
     const head = if (j.prop("height")) |v| blk: {
         _ = try controls.numberOf(e, v, "height");
         break :blk try std.fmt.allocPrint(e.x.a, "ui.div(c).column().h({s})", .{try emit.expr(e, v)});

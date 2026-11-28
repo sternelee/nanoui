@@ -21,7 +21,8 @@ const names_wording = pickers.Wording{
     .not_array = "a <{s}>'s names are an array of strings: names={{[\"Ada\", \"Bob\"]}}",
     .empty = "a <{s}> needs at least one name",
     .spread = "a <{s}>'s names are written out: a spread names no one",
-    .not_string = "a <{s}>'s names are strings",
+    .not_item = "a <{s}>'s names are strings",
+    .missing = "<{s}> needs names={{[\"a\", \"b\"]}}",
 };
 
 /// `<Avatar name="Ada" size={28} ring="blue-600" />`: one person, in a circle

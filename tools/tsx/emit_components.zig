@@ -32,7 +32,8 @@ const items_wording = pickers.Wording{
     .not_array = "a <{s}>'s items are an array of strings: items={{[\"Open file\", \"Save\"]}}",
     .empty = "a <{s}> needs at least one item",
     .spread = "a <{s}>'s items are written out: a spread names no command",
-    .not_string = "a <{s}>'s items are strings",
+    .not_item = "a <{s}>'s items are strings",
+    .missing = "<{s}> needs items={{[\"a\", \"b\"]}}",
 };
 
 /// A box of the view's own, open: the name it is written under, and the text

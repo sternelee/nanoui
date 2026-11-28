@@ -221,7 +221,14 @@ numbers is the same hole, and it is what keeps `<Plot values={…}>` and
       `*const []const u8`, and a `<Segmented>` on a number signal writing the
       option instead of its place), both now tested directly.
 
-### 5. Smaller things
+### 5. The declarations an editor reads
+
+- [x] **`nanoui.d.ts`** — every element and prop, checked both ways by
+      `tests_types.zig`: `Types.tsx` compiles, and every name the compiler
+      knows is declared. What is left is what TypeScript cannot express —
+      `Each`'s `as` binding a name, and an array prop that must be a literal.
+
+### 6. Smaller things
 
 - `class={cond ? "a" : "b"}`: a class is a string literal today.
 - A prop with a default value (`function Row({ dense = false })`).

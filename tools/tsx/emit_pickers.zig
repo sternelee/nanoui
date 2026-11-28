@@ -11,23 +11,37 @@ const emit_jsx_mod = @import("emit_jsx.zig");
 
 /// What a bad `options` is refused with, worded for the element that has it:
 /// `{s}` is that element's name.
+/// The sentences an array-of-literals prop says, one set per element and its
+/// prop. Every one takes the element's name, and nothing else: what it calls
+/// the prop is the instance's to spell out.
 pub const Wording = struct {
+    /// The prop itself is missing.
+    missing: []const u8 = "<{s}> needs options={{[\"a\", \"b\"]}}",
+    /// Not an array, or empty.
     not_array: []const u8 = "a <{s}>'s options are an array of strings: options={{[\"a\", \"b\"]}}",
     empty: []const u8 = "a <{s}> needs at least one option",
+    /// A spread names no values.
     spread: []const u8 = "a <{s}>'s options are written out: a spread names no choices",
-    not_string: []const u8 = "a <{s}>'s options are strings",
+    /// One of its items is not what it wants.
+    not_item: []const u8 = "a <{s}>'s options are strings",
 };
 
-pub const picker_wording: Wording = .{};
+/// What one of the list's items is: the reader checks it before the caller
+/// writes it, so the sentence for a wrong one names the element, not the item.
+pub const Form = enum { string, number, object };
 
 /// `Segmented`'s own sentences, word for word: it has said one thing for an
 /// array that is not one, or is empty, since it was the only picker.
 pub const segmented_wording = Wording{
+    .missing = "a {s}'s options are an array of strings",
     .not_array = "a {s}'s options are an array of strings",
     .empty = "a {s}'s options are an array of strings",
     .spread = "a {s}'s options are written out",
-    .not_string = "a {s}'s options are strings",
+    .not_item = "a {s}'s options are strings",
 };
+
+/// `Select` and its siblings.
+pub const picker_wording: Wording = .{};
 
 const select_props = [_][]const u8{ "options", "value", "placeholder", "width", "disabled", "onChange" };
 const radio_props = [_][]const u8{ "options", "value", "horizontal", "disabled", "onChange" };
@@ -43,8 +57,12 @@ pub fn options(e: *emit.Emit, j: *ast.Jsx, comptime w: Wording) diag.Error![]con
     return named(e, j, "options", w);
 }
 
-pub fn named(e: *emit.Emit, j: *ast.Jsx, prop: []const u8, comptime w: Wording) diag.Error![]const u8 {
-    const value = j.prop(prop) orelse return e.x.fail(j.line, "<{s}> needs {s}={{[\"a\", \"b\"]}}", .{ j.name, prop });
+/// A prop whose value is a list written out where it is — `options={["a"]}`,
+/// `items={[…]}` — reduced to the commas between its items by `write`. A panel
+/// and a number are lists of the same shape and of different items, so what
+/// one item is, and how it is written, is the caller's.
+pub fn literal(e: *emit.Emit, j: *ast.Jsx, prop: []const u8, comptime w: Wording, comptime form: Form, comptime write: fn (*emit.Emit, *ast.Expr) diag.Error![]const u8) diag.Error![]const u8 {
+    const value = j.prop(prop) orelse return e.x.fail(j.line, w.missing, .{j.name});
     if (value.kind != .array) return e.x.fail(value.line, w.not_array, .{j.name});
     if (value.kind.array.len == 0) return e.x.fail(value.line, w.empty, .{j.name});
     var list: std.ArrayList(u8) = .empty;
@@ -53,11 +71,25 @@ pub fn named(e: *emit.Emit, j: *ast.Jsx, prop: []const u8, comptime w: Wording) 
             .expr => |ex| ex,
             .spread => return e.x.fail(value.line, w.spread, .{j.name}),
         };
-        if (ex.kind != .string) return e.x.fail(ex.line, w.not_string, .{j.name});
+        const right = switch (form) {
+            .string => ex.kind == .string,
+            .number => ex.kind == .number or ex.kind == .decimal,
+            .object => ex.kind == .object,
+        };
+        if (!right) return e.x.fail(ex.line, w.not_item, .{j.name});
         if (i > 0) try list.appendSlice(e.x.a, ", ");
-        try list.appendSlice(e.x.a, try emit.quote(e.x.a, ex.kind.string));
+        try list.appendSlice(e.x.a, try write(e, ex));
     }
     return list.items;
+}
+
+/// One option of a picker: quoted.
+fn oneOption(e: *emit.Emit, ex: *ast.Expr) diag.Error![]const u8 {
+    return emit.quote(e.x.a, ex.kind.string);
+}
+
+pub fn named(e: *emit.Emit, j: *ast.Jsx, prop: []const u8, comptime w: Wording) diag.Error![]const u8 {
+    return literal(e, j, prop, w, .string, oneOption);
 }
 
 /// `<Select value={filter()} options={["all", "open", "done"]} width={130} />`:
