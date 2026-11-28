@@ -17,6 +17,15 @@ Where the work stands, and what is next: [TODO.md](TODO.md).
 matches what `App.tsx` compiles to (`examples/tsx/tests.zig`), so a change to
 the TSX without `zig build tsx` is caught, as is a change to the compiler.
 
+Three more screens exist for what those tests cannot say: with the compiler's
+own tests asserting the text it writes, a box in the wrong place stays green.
+`Smoke.tsx`, `SmokeMore.tsx` and `SmokeDraw.tsx` put every element once on a
+screen, and `examples/tsx/tests_smoke.zig` renders each, which catches a
+widget that does not draw at all and a box left open. It is worth adding an
+element to one of them along with its tests — the two bugs it found first
+(`freeStr` called on a `*const []const u8`, and a `<Segmented>` on a number
+signal writing the option instead of its place) had passed 178 of them.
+
 ## Why ahead of time
 
 nsh and nsgo run TSX in a JavaScript engine inside the app, because their
@@ -543,6 +552,7 @@ root that fills the window says `w-full h-full`.
 | `emit_data.zig` … `plot`, `diffView` | `Plot` over `kit.plot`, and `DiffView` over `kit.diff` |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
+| `tests_smoke.zig` | every element once per screen: `Smoke.tsx`, `SmokeMore.tsx`, `SmokeDraw.tsx` |
 | `tests.zig` | the compiler's own tests; `tests_lang.zig`, `tests_pickers.zig`, `tests_kit.zig`, `tests_toast.zig` and `tests_overlay.zig` hold later features |
 | `ELEMENTS.md` | nsh's element set mapped to what nanoui has, and what each gap needs |
 | `TODO.md` | what is done, what is next, and what a change must leave behind |

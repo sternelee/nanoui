@@ -286,4 +286,6 @@ test "the generated screen is the handwritten one" {
 test {
     // The presses and toggles, which need only the generated view.
     _ = @import("tests_app.zig");
+    // Every element once, on one screen: the smoke test.
+    _ = @import("tests_smoke.zig");
 }

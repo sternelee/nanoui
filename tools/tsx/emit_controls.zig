@@ -244,11 +244,15 @@ pub fn segmented(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     const s = try boundSignal(e, j, "value", null);
     const list = try pickers.options(e, j, pickers.segmented_wording);
     const union_values = if (s.ty == .name) e.types.unionValues(s.ty.name) else null;
-    const write = if (union_values != null)
+    // A number signal holds the choice's place, not its words: the write is
+    // the index, and a string's is the option itself.
+    const is_number = s.ty == .number;
+    const write = if (is_number)
+        try emit.signalWrite(e.x.a, s, "@as(i32, @intCast(chosen))")
+    else if (union_values != null)
         try emit.signalWrite(e.x.a, s, try std.fmt.allocPrint(e.x.a, "tsxTag({s}, opts[chosen])", .{s.ty.name}))
     else
         try emit.signalWrite(e.x.a, s, "opts[chosen]");
-    const is_number = s.ty == .number;
     try e.line("{{", .{});
     e.indent += 1;
     try e.line("const opts: []const []const u8 = &.{{ {s} }};", .{list});

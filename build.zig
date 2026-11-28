@@ -205,7 +205,27 @@ pub fn build(b: *std.Build) void {
     // `.tsx` file the view names.
     const tsx_fmt = b.addSystemCommand(&.{ b.graph.zig_exe, "fmt", "examples/tsx/generated.zig", "examples/tsx/Board.zig" });
     tsx_fmt.step.dependOn(&tsx_gen.step);
-    b.step("tsx", "Compile examples/tsx/App.tsx to Zig").dependOn(&tsx_fmt.step);
+    const tsx_step_gen = b.step("tsx", "Compile examples/tsx/App.tsx to Zig");
+    tsx_step_gen.dependOn(&tsx_fmt.step);
+
+    // The smoke screen: every element once, for a test that renders them all.
+    const smoke_gen = b.addRunArtifact(tsx);
+    smoke_gen.addArgs(&.{ "examples/tsx/Smoke.tsx", "examples/tsx/Smoke.zig" });
+    smoke_gen.setCwd(b.path("."));
+    // Two screens, not one: every element once is more than the line check
+    // allows in a single file.
+    for ([_][2][]const u8{
+        .{ "examples/tsx/SmokeMore.tsx", "examples/tsx/SmokeMore.zig" },
+        .{ "examples/tsx/SmokeDraw.tsx", "examples/tsx/SmokeDraw.zig" },
+    }) |pair| {
+        const gen = b.addRunArtifact(tsx);
+        gen.addArgs(&pair);
+        gen.setCwd(b.path("."));
+        smoke_gen.step.dependOn(&gen.step);
+    }
+    const smoke_fmt = b.addSystemCommand(&.{ b.graph.zig_exe, "fmt", "examples/tsx/Smoke.zig", "examples/tsx/SmokeMore.zig", "examples/tsx/SmokeDraw.zig" });
+    smoke_fmt.step.dependOn(&smoke_gen.step);
+    tsx_step_gen.dependOn(&smoke_fmt.step);
 
     // The 30-second reel of ui.motion (tools/reel.sh adds the sound).
     const reel = b.addExecutable(.{
@@ -263,13 +283,16 @@ pub fn build(b: *std.Build) void {
     const tsx_step = b.step("test-tsx", "Test the TSX compiler and its output");
     tsx_step.dependOn(&b.addRunArtifact(tsx_tests).step);
     if (!target.result.abi.isAndroid()) {
+        // The smoke screen has to exist before the tests that render it compile.
         const tsx_views = b.addTest(.{ .root_module = b.createModule(.{
             .root_source_file = b.path("examples/tsx/tests.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{ .{ .name = "nanoui", .module = nanoui }, .{ .name = "tsx", .module = tsx_lib } },
         }) });
-        tsx_step.dependOn(&b.addRunArtifact(tsx_views).step);
+        const tsx_views_run = b.addRunArtifact(tsx_views);
+        tsx_views_run.step.dependOn(&smoke_fmt.step);
+        tsx_step.dependOn(&tsx_views_run.step);
     }
     test_step.dependOn(tsx_step);
     // The SG bus example's planner, on its real stop lists (prints what it plans).

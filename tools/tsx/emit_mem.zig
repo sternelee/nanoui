@@ -72,7 +72,9 @@ pub const Mem = struct {
                 } else try e.line("    return a.dupe({s}, v);", .{el_zig});
                 try e.line("}}", .{});
                 try e.line("fn free{s}(a: std.mem.Allocator, v: []const {s}) void {{", .{ sfx, el_zig });
-                if (owns_el) try e.line("    for (v) |*item| {s}(a, item);", .{try m.free(el.*)});
+                // A string is freed by value, a record by pointer: the free
+                // function of a list's element says which.
+                if (owns_el) try e.line("    for (v) |{s}item| {s}(a, item);", .{ if (el.* == .string) "" else "*", try m.free(el.*) });
                 try e.line("    a.free(v);", .{});
                 try e.line("}}", .{});
             },

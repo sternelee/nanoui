@@ -544,3 +544,19 @@ test "a picture is empty: it draws its file" {
     try testing.expectError(error.Syntax, compiler.compile(&x, head ++ "function App() {\n  return <Svg src=\"./m.svg\">hello</Svg>;\n}", "test.tsx"));
     try testing.expect(has(x.msg, "an <Svg> is empty: it draws its picture"));
 }
+
+test "a list of strings frees each by value, a list of records by pointer" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    // The free function of a string takes the slice, so the loop must not take
+    // its address: the smoke screen found this on a `string[]` signal.
+    const out = try compiler.compile(&x, "import { signal, Text, Each } from \"nanoui\";\n" ++
+        "function App() {\n" ++
+        "  const names = signal<string[]>([\"Ada\"]);\n" ++
+        "  return <Each of={names()} as=\"name\"><Text>{name}</Text></Each>;\n" ++
+        "}\n", "test.tsx");
+    try testing.expect(has(out, "fn freeStrList(a: std.mem.Allocator, v: []const []const u8) void {"));
+    try testing.expect(has(out, "for (v) |item| freeStr(a, item);"));
+    try testing.expect(!has(out, "freeStr(a, *item)"));
+}

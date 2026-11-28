@@ -214,14 +214,12 @@ rendering; `types.zig` and `emit_mem.zig` are where they land. A list of
 numbers is the same hole, and it is what keeps `<Plot values={…}>` and
 `<DataTable columns={…}>` on literals.
 
-### 4. A screen that shows every element once
-
-Most of the compiler's tests assert the text it writes: change a temporary's
-name and they go red, draw a box in the wrong place and they stay green. What
-runs is the example's twelve presses, and the example shows about half the
-elements. One smoke screen — every element once, a `Tester` over it, asserting
-it drew and left no box open — would cover the rest of the runtime paths for
-the price of one test.
+- [x] **A screen that shows every element once** — three of them, since sixty
+      elements is more than the line check allows in a file: `Smoke.tsx`,
+      `SmokeMore.tsx`, `SmokeDraw.tsx`, rendered by `tests_smoke.zig`. It
+      found two bugs the 178 text assertions had passed (`freeStr` called on a
+      `*const []const u8`, and a `<Segmented>` on a number signal writing the
+      option instead of its place), both now tested directly.
 
 ### 5. Smaller things
 

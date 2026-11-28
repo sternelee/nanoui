@@ -327,3 +327,17 @@ test "a part has no state of its own: a signal is the view's" {
     try testing.expectError(error.Syntax, compiler.compileWhere(&x, src, "board.tsx", .{ .parts = true }));
     try testing.expect(has(x.msg, "a signal is declared by the view, not by a part: pass it in as a prop"));
 }
+
+test "a Segmented on a number signal holds the choice's place, not its words" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const out = try compiler.compile(&x, "import { signal, View, Segmented } from \"nanoui\";\n" ++
+        "function App() {\n" ++
+        "  const tab = signal(0);\n" ++
+        "  return <View><Segmented value={tab()} options={[\"Day\", \"Week\"]} /></View>;\n" ++
+        "}\n", "test.tsx");
+    // `opts[chosen]` is a string: writing it into an i32 was the bug.
+    try testing.expect(has(out, "if (ui.segmented(c, opts, &chosen)) s.tab = @as(i32, @intCast(chosen));"));
+    try testing.expect(!has(out, "s.tab = opts[chosen]"));
+}
