@@ -82,6 +82,8 @@ pub fn state(e: *Emit) diag.Error!void {
     try e.line("gpa: std.mem.Allocator,", .{});
     // The app's toast stack, when the view can push one or draw it.
     if (e.toasts) try e.line("toasts: kit.toast.Toaster = .{{ .gpa = undefined }},", .{});
+    // A dock keeps its panels and its layout: what `<DockArea>` draws.
+    if (e.dock_used) try e.line("dock: kit.dock_area.Area = .{{}},", .{});
     for (e.signals.items) |s| {
         const init = if (s.text_buffer) ".{}" else if (s.owned) try zeroOf(e, s.ty) else s.init;
         try e.line("{s}: {s} = {s},", .{ s.name, s.zig_type, init });
@@ -93,7 +95,7 @@ pub fn state(e: *Emit) diag.Error!void {
     e.indent += 1;
     // A toaster's allocator is set, so `s` is written to even when nothing
     // else in the file is.
-    var sets = e.toasts;
+    var sets = e.toasts or e.dock_used;
     for (owned.items) |s| if (!try isEmptyLiteral(s.first.?)) {
         sets = true;
     };

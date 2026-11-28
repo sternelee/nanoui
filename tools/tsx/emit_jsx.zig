@@ -23,7 +23,7 @@ const rows = @import("emit_rows.zig");
 const painter = @import("emit_canvas.zig");
 const overlay_emit = @import("emit_overlay.zig");
 
-const Kind = enum { view, row, column, text, button, spacer, divider, badge, progress, kbd, icon, text_field, checkbox, toggle, slider, segmented, image, svg, select, radio_group, number_input, avatar, avatar_group, tabs, pagination, collapsible, accordion, dialog, sheet, menu, popover, toaster, tooltip, tree, tree_item, table, table_row, table_cell, command, combobox, carousel, scroll, safe_area, toolbar, title_bar, text_view, link, hover_card, otp_input, alert_dialog, calendar, date_picker, time_field, data_table, color_picker, if_, each, list_view, overlay, plot, diff_view, canvas, rect_shape, line_shape, circle_shape, ring_shape, split_view, nav_stack, custom };
+const Kind = enum { view, row, column, text, button, spacer, divider, badge, progress, kbd, icon, text_field, checkbox, toggle, slider, segmented, image, svg, select, radio_group, number_input, avatar, avatar_group, tabs, pagination, collapsible, accordion, dialog, sheet, menu, popover, toaster, tooltip, tree, tree_item, table, table_row, table_cell, command, combobox, carousel, scroll, safe_area, toolbar, title_bar, text_view, link, hover_card, otp_input, alert_dialog, calendar, date_picker, time_field, data_table, color_picker, if_, each, list_view, overlay, plot, diff_view, canvas, rect_shape, line_shape, circle_shape, ring_shape, split_view, nav_stack, dock_area, custom };
 
 const Entry = struct { name: []const u8, kind: Kind };
 
@@ -58,10 +58,11 @@ const builtins = [_]Entry{
     .{ .name = "Canvas", .kind = .canvas },            .{ .name = "Rect", .kind = .rect_shape },
     .{ .name = "Line", .kind = .line_shape },          .{ .name = "Circle", .kind = .circle_shape },
     .{ .name = "Ring", .kind = .ring_shape },          .{ .name = "SplitView", .kind = .split_view },
-    .{ .name = "NavStack", .kind = .nav_stack },       .{ .name = "Popover", .kind = .popover },
-    .{ .name = "Tree", .kind = .tree },                .{ .name = "TreeItem", .kind = .tree_item },
-    .{ .name = "Table", .kind = .table },              .{ .name = "TableRow", .kind = .table_row },
-    .{ .name = "TableCell", .kind = .table_cell },     .{ .name = "Command", .kind = .command },
+    .{ .name = "NavStack", .kind = .nav_stack },       .{ .name = "DockArea", .kind = .dock_area },
+    .{ .name = "Popover", .kind = .popover },          .{ .name = "Tree", .kind = .tree },
+    .{ .name = "TreeItem", .kind = .tree_item },       .{ .name = "Table", .kind = .table },
+    .{ .name = "TableRow", .kind = .table_row },       .{ .name = "TableCell", .kind = .table_cell },
+    .{ .name = "Command", .kind = .command },
 };
 
 fn kindOf(name: []const u8) Kind {
@@ -364,6 +365,7 @@ pub fn element(e: *emit.Emit, j: *ast.Jsx, inherited: style.TextBits) diag.Error
         .ring_shape => try painter.ring(e, j),
         .split_view => try layout.splitView(e, j),
         .nav_stack => try layout.navStack(e, j),
+        .dock_area => try layout.dockArea(e, j),
         .menu => try overlay.menu(e, j),
         .popover => try overlay.popover(e, j),
         .toaster => try toast.toaster(e, j),
@@ -374,7 +376,7 @@ pub fn element(e: *emit.Emit, j: *ast.Jsx, inherited: style.TextBits) diag.Error
         .table_cell => try components.tableCell(e, j, inherited),
         .command => try components.command(e, j),
         .custom => {
-            if (!e.isComponent(j.name)) return e.x.fail(j.line, "no component named '{s}': a view's elements are View, Row, Column, Text, Button, Spacer, Divider, Badge, Progress, Kbd, Icon, TextField, Checkbox, Toggle, Slider, Segmented, Image, Svg, Select, RadioGroup, NumberInput, Avatar, AvatarGroup, Tabs, Pagination, Collapsible, Accordion, Dialog, Sheet, Menu, Popover, Toaster, Tooltip, Tree, TreeItem, Table, TableRow, TableCell, Command, Combobox, Carousel, Scroll, SafeArea, Toolbar, TitleBar, TextView, Link, HoverCard, OtpInput, AlertDialog, Calendar, DatePicker, TimeField, DataTable, ColorPicker, If, Each, List, Overlay, Plot, DiffView, Canvas, Rect, Line, Circle, Ring, SplitView and NavStack, or a component in this file", .{j.name});
+            if (!e.isComponent(j.name)) return e.x.fail(j.line, "no component named '{s}': a view's elements are View, Row, Column, Text, Button, Spacer, Divider, Badge, Progress, Kbd, Icon, TextField, Checkbox, Toggle, Slider, Segmented, Image, Svg, Select, RadioGroup, NumberInput, Avatar, AvatarGroup, Tabs, Pagination, Collapsible, Accordion, Dialog, Sheet, Menu, Popover, Toaster, Tooltip, Tree, TreeItem, Table, TableRow, TableCell, Command, Combobox, Carousel, Scroll, SafeArea, Toolbar, TitleBar, TextView, Link, HoverCard, OtpInput, AlertDialog, Calendar, DatePicker, TimeField, DataTable, ColorPicker, If, Each, List, Overlay, Plot, DiffView, Canvas, Rect, Line, Circle, Ring, SplitView, NavStack and DockArea, or a component in this file", .{j.name});
             try componentCall(e, j);
         },
     }

@@ -134,7 +134,7 @@ function App() {
   `Toolbar`, `TitleBar`, `TextView`, `Link`, `HoverCard`, `OtpInput` and
   `AlertDialog`, `Calendar`, `DatePicker`, `TimeField`, `DataTable` and
   `ColorPicker`, `If`, `Each`, `List`, `Overlay`, `Plot`, `DiffView`, `Canvas`, `Rect`, `Line`, `Circle`,
-  `Ring`, `SplitView` and `NavStack`. A
+  `Ring`, `SplitView`, `NavStack` and `DockArea`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -405,6 +405,13 @@ function App() {
   pushed. The stack is the app's: `depth` is how many pages deep this one is,
   and at 1 there is nothing to go back to, so no chevron is drawn. The edge
   swipe a phone has is not in it yet.
+- **A dock**: `<DockArea panels={[{ title: "Editor" }, { title: "Outline" }]}
+  height={220} content={(p) => <Column>…</Column>} />` is `kit`'s dock: the
+  panels as tabs of a group, the one chosen drawn under its tab strip, with
+  the engine under `ui.dock_view` doing the layout, the dividers and the
+  drags. `content` is a function of the panel's place in `panels`, written
+  once as a file-scope `DockApp`; the tab's label is the panel's `title`,
+  which the kit draws. One `<DockArea>` to a file — the state holds one.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -532,7 +539,7 @@ root that fills the window says `w-full h-full`.
 | `emit_flow.zig` | `If` and `Each` |
 | `emit_rows.zig` | `List`, a virtualised column whose row is an arrow |
 | `emit_canvas.zig` | `Canvas` and the shapes drawn into it |
-| `emit_layout.zig` … `splitView`, `navStack` | `SplitView` over `kit.split`, `NavStack` over `kit.nav_stack` |
+| `emit_layout.zig` … `splitView`, `navStack`, `dockArea` | `SplitView` over `kit.split`, `NavStack` over `kit.nav_stack`, `DockArea` over `kit.dock_area` |
 | `emit_data.zig` … `plot`, `diffView` | `Plot` over `kit.plot`, and `DiffView` over `kit.diff` |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |

@@ -261,3 +261,58 @@ pub fn navStack(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     e.indent -= 1;
     try e.line("}}", .{});
 }
+
+const dock_props = [_][]const u8{ "panels", "height", "content" };
+
+/// `<DockArea panels={[{ title: "Editor" }, { title: "Outline" }]} height={300}
+/// content={(p) => <Column>…</Column>} />`: a dock of tabs, drawn by
+/// `kit.dock_area`. What a panel holds is the `content` arrow, its parameter
+/// the panel's place in the list.
+pub fn dockArea(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try controls.refused(e, j, &dock_props, "panels, height and content", "say height={300} instead", "a <{s}> is empty: its panels are the panels={{[{{ title: \"Editor\" }}]}} it is given");
+    const panels = j.prop("panels") orelse
+        return e.x.fail(j.line, "a <DockArea> needs panels={{[{{ title: \"Editor\" }}]}}", .{});
+    if (panels.kind != .array or panels.kind.array.len == 0)
+        return e.x.fail(panels.line, "a <DockArea>'s panels are an array of {{ title }}: panels={{[{{ title: \"Editor\" }}]}}", .{});
+    var list: std.ArrayList(u8) = .empty;
+    for (panels.kind.array, 0..) |item, i| {
+        const ex = switch (item) {
+            .expr => |ex| ex,
+            .spread => return e.x.fail(panels.line, "a <DockArea>'s panels are written out: a spread names none", .{}),
+        };
+        if (ex.kind != .object) return e.x.fail(ex.line, "a panel is {{ title: \"Editor\" }}", .{});
+        var title: ?[]const u8 = null;
+        for (ex.kind.object.fields) |f| {
+            if (!std.mem.eql(u8, f.name, "title")) continue;
+            const v = f.value;
+            if (v.kind != .string) return e.x.fail(v.line, "a panel's title is a string: title=\"Editor\"", .{});
+            title = try emit.expr(e, v);
+        }
+        const t = title orelse return e.x.fail(ex.line, "a panel needs title=\"Editor\": the tab's words", .{});
+        if (i > 0) try list.appendSlice(e.x.a, ", ");
+        try list.appendSlice(e.x.a, try std.fmt.allocPrint(e.x.a, ".{{ .title = {s} }}", .{t}));
+    }
+    const content = j.prop("content") orelse
+        return e.x.fail(j.line, "a <DockArea> needs content={{(p) => <Column>…</Column>}}: what a panel holds", .{});
+    if (content.kind != .arrow) return e.x.fail(content.line, "a <DockArea>'s content is an arrow: content={{(p) => …}}", .{});
+    if (content.kind.arrow.params.len != 1) return e.x.fail(content.line, "a <DockArea>'s content takes the panel: content={{(p) => …}}", .{});
+    if (e.dock != null) return e.x.fail(j.line, "one <DockArea> to a file: the dock it draws is one", .{});
+    e.dock = .{ .body = content.kind.arrow.body, .param = content.kind.arrow.params[0] };
+    const array = try e.tempName("panels");
+    const box = try e.tempName("d");
+    e.uses_kit = true;
+    try e.line("{{", .{});
+    e.indent += 1;
+    try e.pushScope();
+    try e.line("const {s}: []const kit.dock_area.Panel = &.{{ {s} }};", .{ array, list.items });
+    const head = if (j.prop("height")) |v| blk: {
+        _ = try controls.numberOf(e, v, "height");
+        break :blk try std.fmt.allocPrint(e.x.a, "ui.div(c).column().h({s})", .{try emit.expr(e, v)});
+    } else "ui.div(c).column().h(300)";
+    try e.line("const {s} = {s};", .{ box, head });
+    try e.line("defer {s}.end();", .{box});
+    try e.line("s.dock.view(c, {s}, .{{}}, s, kit.dock_area.Hooks(State, DockApp.content));", .{array});
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+}

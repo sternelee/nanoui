@@ -238,3 +238,36 @@ test "a NavStack draws the page under a header, and the chevron pops it" {
         "}\n", "test.tsx"));
     try testing.expect(has(x.msg, "depth is a number, not a string"));
 }
+
+test "a DockArea is its panels, and a content arrow that draws each" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { Column, Text, DockArea } from \"nanoui\";\n";
+    const out = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <DockArea panels={[{ title: \"Editor\" }, { title: \"Outline\" }]} height={220}\n" ++
+        "           content={(p) => <Column><Text>{p === 0 ? \"one\" : \"two\"}</Text></Column>} />;\n" ++
+        "}\n", "test.tsx");
+    // The panels are the dock's, the content is a function of the panel.
+    try testing.expect(has(out, "const panels"));
+    try testing.expect(has(out, "[]const kit.dock_area.Panel = &.{ .{ .title = \"Editor\" }, .{ .title = \"Outline\" } }"));
+    try testing.expect(has(out, "s.dock.view(c, panels"));
+    try testing.expect(has(out, "kit.dock_area.Hooks(State, DockApp.content)"));
+    // The state keeps the dock, and the arrow is a file-scope function of it.
+    try testing.expect(has(out, "dock: kit.dock_area.Area = .{},"));
+    try testing.expect(has(out, "const DockApp = struct {"));
+    try testing.expect(has(out, "pub fn content(s: *State, c: *ui.Context, panel: kit.dock_area.PanelId) void {"));
+    try testing.expect(has(out, "(if (panel == 0) \"one\" else \"two\")"));
+    // A panel is a title, the content is an arrow, and a dock takes no children.
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <DockArea panels={[{ name: \"x\" }]} content={(p) => <Column />} />;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "a panel needs title=\"Editor\": the tab's words"));
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  return <DockArea panels={[{ title: \"x\" }]} content=\"a\" />;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "a <DockArea>'s content is an arrow"));
+}

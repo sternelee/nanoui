@@ -136,6 +136,10 @@ idle app runs no JavaScript, no engine and no GC.
 - [x] **A page in a stack** — `kit.nav_stack` (a header with the way back and
       the page's title, the page under it sliding in when a deeper one is
       pushed) and `NavStack` over it. The edge swipe is not in it yet.
+- [x] **A dock** — `kit.dock_area` over `ui.dock_view` (the state and the
+      panel catalog kept for the app) and `DockArea` over it: panels as tabs,
+      their content a function of the panel, the tab's label the panel's
+      title. One dock to a file.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

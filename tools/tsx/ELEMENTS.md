@@ -49,6 +49,7 @@
 | Canvas | `Canvas` + `Rect`/`Line`/`Circle`/`Ring` | 声明式的「场景」，不是绘制回调 |
 | SplitView | `SplitView` | 新写的 `kit.split`：断点 + 可拖拽分隔条 |
 | NavStack | `NavStack` | 新写的 `kit.nav_stack`：标题 + 返回 + 推入动画（边缘返回手势未做）|
+| Dock | `DockArea` | 新写的 `kit.dock_area` 包 `ui.dock_view`：标签 + 拖拽/分割引擎 |
 
 ## 接下来：kit 已就绪
 

@@ -10,7 +10,7 @@ const emit_jsx_mod = @import("emit_jsx.zig");
 const list_props = [_][]const u8{ "count", "rowHeight", "row", "gap", "overscan", "height" };
 
 /// The row an arrow draws: its body as one element, written bare or returned.
-fn drawRow(e: *emit.Emit, st: *ast.Stmt) diag.Error!void {
+pub fn drawRow(e: *emit.Emit, st: *ast.Stmt) diag.Error!void {
     switch (st.kind) {
         .expr => |ex| try emit_jsx_mod.value(e, ex, .{}),
         .return_ => |v| {

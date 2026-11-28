@@ -123,6 +123,12 @@ pub const callback_ty = "Callback";
 
 /// A `.tsx` this one imports: its components are compiled into a unit of
 /// their own, and called qualified here.
+/// What a `<DockArea>` holds: the arrow that draws a panel, and its parameter.
+pub const Dock = struct {
+    body: *ast.Stmt,
+    param: []const u8,
+};
+
 pub const Part = struct {
     /// The name it is called by: the file's, without its extension.
     alias: []const u8,
@@ -187,6 +193,13 @@ pub const Emit = struct {
     /// Whether the view can use the toaster — a `<Toaster>` in it, or a
     /// `toast(…)` — and so whether `State` keeps one.
     toasts: bool = false,
+    /// The dock a `<DockArea>` draws: its panels and what a panel holds. The
+    /// app struct that draws them is written after the components, which is
+    /// where Zig allows a file-scope name to be used before it is declared.
+    dock: ?Dock = null,
+    /// Whether the file draws a `<DockArea>`, read from the tree before the
+    /// state is written: the dock field is in `State`, and is made there.
+    dock_used: bool = false,
     /// How many `Select`s are written, for the id each keeps its open list
     /// under: `kit.select`'s state is per parent, so two in one row differ.
     selects: usize = 0,
@@ -406,6 +419,24 @@ pub fn generate(x: *diag.Ctx, prog: *ast.Program, source: []const u8, where: ima
     for (prog.components) |c| try propsStruct(&e, c);
     for (prog.components) |c| try component(&e, c);
     try callbackStructs(&e);
+    // What a dock's panels hold: the arrow, as a function of the panel.
+    if (e.dock) |d| {
+        try e.line("/// What a <DockArea>'s panels hold, as its content arrow draws it.", .{});
+        try e.line("const DockApp = struct {{", .{});
+        try e.line("    pub fn content(s: *State, c: *ui.Context, panel: kit.dock_area.PanelId) void {{", .{});
+        e.indent += 2;
+        try e.line("_ = &s;", .{});
+        try e.line("_ = &c;", .{});
+        try e.pushScope();
+        try e.declare(d.param, "panel", .number);
+        const rows_emit = @import("emit_rows.zig");
+        try rows_emit.drawRow(&e, d.body);
+        e.popScope();
+        e.indent -= 2;
+        try e.line("    }}", .{});
+        try e.line("}};", .{});
+        try e.line("", .{});
+    }
     try writeCallbacks(&e);
 
     if (!e.generic) {
