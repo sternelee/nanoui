@@ -29,6 +29,7 @@ pub const KbdSize = kbd_mod.Size;
 
 const display = @import("display.zig");
 const plot_mod = @import("plot.zig");
+const diff_mod = @import("diff.zig");
 pub const tag = display.tag;
 pub const badge = display.badge;
 pub const avatar = display.avatar;
@@ -71,6 +72,8 @@ pub const plot = plot_mod.plot;
 pub const PlotSeries = plot_mod.Series;
 pub const PlotKind = plot_mod.Kind;
 pub const PlotOptions = plot_mod.Options;
+/// The changes between two texts: a line diff, drawn as a unified view.
+pub const diff = diff_mod;
 
 const nav = @import("nav.zig");
 pub const tabs = nav.tabs;
@@ -189,4 +192,5 @@ test {
     _ = @import("kbd.zig");
     _ = @import("picker.zig");
     _ = @import("tests_plot.zig");
+    _ = @import("tests_diff.zig");
 }
