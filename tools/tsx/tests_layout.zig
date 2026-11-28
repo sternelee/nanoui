@@ -210,3 +210,31 @@ test "a SplitView keeps its children for the wide window, its content always" {
         "}\n", "test.tsx"));
     try testing.expect(has(x.msg, "a <SplitView>'s content is an element"));
 }
+
+test "a NavStack draws the page under a header, and the chevron pops it" {
+    var case = Case.init();
+    defer case.arena.deinit();
+    var x = case.ctx();
+    const head = "import { Text, NavStack, signal } from \"nanoui\";\n";
+    const out = try compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  const depth = signal(2);\n" ++
+        "  return <NavStack title=\"Message\" depth={depth()} height={200} onBack={() => depth.set(1)}>\n" ++
+        "    <Text>page body</Text>\n" ++
+        "  </NavStack>;\n" ++
+        "}\n", "test.tsx");
+    try testing.expect(has(out, "var nav"));
+    try testing.expect(has(out, "kit.nav_stack.begin(c, .{ .title = \"Message\", .depth = @as(usize, @intCast(s.depth)), .height = .{ .px = 200 } })"));
+    // The page is what it wraps, and the chevron is read before it closes.
+    try testing.expect(has(out, "tsxStr(c, \"page body\")"));
+    try testing.expect(has(out, "if (nav"));
+    try testing.expect(has(out, "s.depth = 1;"));
+    try testing.expect(has(out, ".end();"));
+    // Without a depth it is the root, and it says so when given something else.
+    try testing.expectError(error.Syntax, compiler.compile(&x, head ++
+        "function App() {\n" ++
+        "  const t = signal(\"x\");\n" ++
+        "  return <NavStack title=\"x\" depth={t()}><Text>x</Text></NavStack>;\n" ++
+        "}\n", "test.tsx"));
+    try testing.expect(has(x.msg, "depth is a number, not a string"));
+}

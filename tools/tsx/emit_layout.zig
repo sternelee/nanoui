@@ -217,3 +217,47 @@ pub fn splitView(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
     e.indent -= 1;
     try e.line("}}", .{});
 }
+
+const nav_props = [_][]const u8{ "title", "depth", "height", "onBack" };
+
+/// `<NavStack title={…} depth={path().length} onBack={() => …}>…page…</NavStack>`:
+/// a header with the way back, and the page under it sliding in when a deeper
+/// one is pushed. The stack is the app's: `depth` is how many pages deep this
+/// one is, and the chevron goes back when there is one behind it.
+pub fn navStack(e: *emit.Emit, j: *ast.Jsx) diag.Error!void {
+    try controls.unknownProps(e, j, &nav_props, "title, depth, height and onBack", "it wraps the page: say height={300}");
+    const title = if (j.prop("title")) |_| try controls.words(e, j, "title", "Inbox") else null;
+    const depth = if (j.prop("depth")) |v| blk: {
+        // A count, from a signal or written out: either is a number here.
+        const ty = emit.typeOf(e, v) orelse return e.x.fail(v.line, "depth is how deep the page is: depth={{{s}}}", .{"1"});
+        if (ty != .number) return e.x.fail(v.line, "depth is a number, not a {s}", .{controls.typeName(ty)});
+        break :blk try std.fmt.allocPrint(e.x.a, "@as(usize, @intCast({s}))", .{try emit.expr(e, v)});
+    } else "1";
+    var fields: std.ArrayList([]const u8) = .empty;
+    if (title) |t| try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".title = {s}", .{t}));
+    try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".depth = {s}", .{depth}));
+    if (j.prop("height")) |v| {
+        const ty = emit.typeOf(e, v) orelse return e.x.fail(v.line, "height is a number: height={{300}}", .{});
+        if (ty != .number) return e.x.fail(v.line, "height is a number, not a {s}", .{controls.typeName(ty)});
+        try fields.append(e.x.a, try std.fmt.allocPrint(e.x.a, ".height = .{{ .px = {s} }}", .{try emit.expr(e, v)}));
+    }
+    const nav = try e.tempName("nav");
+    e.uses_kit = true;
+    try e.line("{{", .{});
+    e.indent += 1;
+    try e.pushScope();
+    try e.line("var {s} = kit.nav_stack.begin(c, {s});", .{ nav, try emit_jsx_mod.structLiteral(e.x.a, fields.items) });
+    try emit_jsx_mod.children(e, j.children, .{});
+    // The chevron is read before the page closes, and pops the app's stack.
+    try e.line("if ({s}.back) {{", .{nav});
+    e.indent += 1;
+    if (j.prop("onBack")) |h| {
+        try emit.handler(e, h);
+    } else try e.line("_ = &{s};", .{nav});
+    e.indent -= 1;
+    try e.line("}}", .{});
+    try e.line("{s}.end();", .{nav});
+    e.popScope();
+    e.indent -= 1;
+    try e.line("}}", .{});
+}

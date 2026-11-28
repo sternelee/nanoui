@@ -48,6 +48,7 @@
 | DiffView | `DiffView` | 新写的 `kit.diff`：行级 LCS，统一视图（split 未做）|
 | Canvas | `Canvas` + `Rect`/`Line`/`Circle`/`Ring` | 声明式的「场景」，不是绘制回调 |
 | SplitView | `SplitView` | 新写的 `kit.split`：断点 + 可拖拽分隔条 |
+| NavStack | `NavStack` | 新写的 `kit.nav_stack`：标题 + 返回 + 推入动画（边缘返回手势未做）|
 
 ## 接下来：kit 已就绪
 

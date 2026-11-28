@@ -133,6 +133,9 @@ idle app runs no JavaScript, no engine and no GC.
 - [x] **Two columns while there is room** — `kit.split` (a sidebar beside the
       content above a breakpoint, one column below it, a band between them
       that is dragged to size it) and `SplitView` over it.
+- [x] **A page in a stack** — `kit.nav_stack` (a header with the way back and
+      the page's title, the page under it sliding in when a deeper one is
+      pushed) and `NavStack` over it. The edge swipe is not in it yet.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

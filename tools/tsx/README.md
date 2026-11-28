@@ -134,7 +134,7 @@ function App() {
   `Toolbar`, `TitleBar`, `TextView`, `Link`, `HoverCard`, `OtpInput` and
   `AlertDialog`, `Calendar`, `DatePicker`, `TimeField`, `DataTable` and
   `ColorPicker`, `If`, `Each`, `List`, `Overlay`, `Plot`, `DiffView`, `Canvas`, `Rect`, `Line`, `Circle`,
-  `Ring` and `SplitView`. A
+  `Ring`, `SplitView` and `NavStack`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -399,6 +399,12 @@ function App() {
   sidebar, within `min` and `max`, and what it is dragged to is what it
   keeps; `draggable={false}` fixes it at `width`. `height` is the room the two
   columns get.
+- **A page in a stack**: `<NavStack title={page()} depth={depth()} height={320}
+  onBack={() => pop()}>…page…</NavStack>` draws a header — the way back and
+  the page's title — and the page under it, sliding in when a deeper one is
+  pushed. The stack is the app's: `depth` is how many pages deep this one is,
+  and at 1 there is nothing to go back to, so no chevron is drawn. The edge
+  swipe a phone has is not in it yet.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -526,7 +532,7 @@ root that fills the window says `w-full h-full`.
 | `emit_flow.zig` | `If` and `Each` |
 | `emit_rows.zig` | `List`, a virtualised column whose row is an arrow |
 | `emit_canvas.zig` | `Canvas` and the shapes drawn into it |
-| `emit_layout.zig` … `splitView` | `SplitView`, over `kit.split` |
+| `emit_layout.zig` … `splitView`, `navStack` | `SplitView` over `kit.split`, `NavStack` over `kit.nav_stack` |
 | `emit_data.zig` … `plot`, `diffView` | `Plot` over `kit.plot`, and `DiffView` over `kit.diff` |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
