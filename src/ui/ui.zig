@@ -453,6 +453,7 @@ test {
     _ = @import("tests_backtab.zig");
     _ = @import("retain.zig");
     _ = @import("tests_after_frame.zig");
+    _ = @import("tests_state.zig");
     if (@import("builtin").os.tag == .macos) {
         _ = @import("tests_menu.zig");
         _ = @import("tests_a11y.zig");

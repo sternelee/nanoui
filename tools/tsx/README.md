@@ -129,7 +129,8 @@ function App() {
   `TextField`, `Checkbox`, `Toggle`, `Slider`, `Segmented`, `Select`,
   `RadioGroup`, `NumberInput`, `Avatar`, `AvatarGroup`, `Tabs`,
   `Pagination`, `Collapsible`, `Accordion`, `Dialog`, `Sheet`, `Toaster`,
-  `Tooltip`, `Menu` and `Popover`. A
+  `Tooltip`, `Menu`, `Popover`, `Tree`, `TreeItem`, `Table`, `TableRow`,
+  `TableCell` and `Command`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -287,6 +288,17 @@ function App() {
   `examples/tsx` is split that way: `App.tsx` holds the screen's signals and
   handlers, `Board.tsx` the toolbar, a row and the list, and both are checked
   in beside each other.
+- **A tree, a table and a search**: `<Tree>` is a column of `<TreeItem>`
+  rows — a press opens one to its children, indented, and an item without an
+  `open` prop keeps its own flag in the context, keyed by the node, so a
+  nested tree needs no state of its own. `<Table>` / `<TableRow>` /
+  `<TableCell>` are layout with a table's roles: nanoui has no table widget,
+  so a cell takes the free width or the `width` it is given, and a `header`
+  row dims. `<Command items={[…]} value={q()} onSelect={(i) => …} />` is a
+  search box over a list: it edits `q` (a string signal, made its buffer the
+  way a `TextField`'s is), shows the items that contain what it holds, and
+  hands `onSelect` the index **in the original list** — or `empty` when
+  nothing matches.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -406,6 +418,7 @@ root that fills the window says `w-full h-full`.
 | `emit_nav.zig` | `Tabs`, `Pagination`, `Collapsible` and `Accordion` |
 | `emit_overlay.zig` | `Dialog`, `Sheet`, and the three that wrap their trigger: `Tooltip`, `Menu`, `Popover` |
 | `emit_toast.zig` | `<Toaster>` and `toast(…)`, and the `State` field they need |
+| `emit_components.zig` | `Tree`/`TreeItem`, `Table`/`TableRow`/`TableCell` and `Command` |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
 | `tests.zig` | the compiler's own tests; `tests_lang.zig`, `tests_pickers.zig`, `tests_kit.zig`, `tests_toast.zig` and `tests_overlay.zig` hold later features |

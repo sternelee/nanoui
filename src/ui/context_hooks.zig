@@ -339,6 +339,15 @@ pub fn shortcut(c: *Context, want_in: ctx_mod.Shortcut) bool {
     return true;
 }
 
+/// A state of its type with nothing in it: a record's own defaults, or the
+/// zeroes of a flag, a number or an enum, which `{}` cannot write.
+fn blank(comptime T: type) T {
+    return switch (@typeInfo(T)) {
+        .@"struct" => .{},
+        else => std.mem.zeroes(T),
+    };
+}
+
 pub fn state(c: *Context, comptime T: type, key: []const u8) *T {
     comptime std.debug.assert(@sizeOf(T) <= 48 and @alignOf(T) <= 16);
     var h = std.hash.Wyhash.init(c.peekId(null));
@@ -346,14 +355,14 @@ pub fn state(c: *Context, comptime T: type, key: []const u8) *T {
     h.update(key);
     const gop = c.memory.getOrPut(c.gpa, h.final()) catch {
         const S = struct {
-            var spare: T = .{};
+            var spare: T = blank(T);
         };
-        S.spare = .{};
+        S.spare = blank(T);
         return &S.spare;
     };
     if (!gop.found_existing) {
         gop.value_ptr.* = .{ .bytes = undefined, .frame = c.frame };
-        @as(*T, @ptrCast(&gop.value_ptr.bytes)).* = .{};
+        @as(*T, @ptrCast(&gop.value_ptr.bytes)).* = blank(T);
     }
     gop.value_ptr.frame = c.frame;
     return @ptrCast(&gop.value_ptr.bytes);

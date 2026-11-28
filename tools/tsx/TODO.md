@@ -76,6 +76,12 @@ idle app runs no JavaScript, no engine and no GC.
       (`comptime S: type`), so the view passes its own `State`, and its
       types are aliased (`const Task = board.Task;`). A part declares no
       signal: that is the view's, handed down as a prop.
+- [x] **A tree, a table and a search** — `Tree`/`TreeItem` (a row that opens
+      to its children, its own flag in `c.state`, so nesting needs no state),
+      `Table`/`TableRow`/`TableCell` (layout with a table's roles) and
+      `Command` (a search box over a list, reporting the index in the
+      original list). `c.state` could not hold a `bool` or a number before:
+      `{}` has no value for them, and it now starts from `std.mem.zeroes`.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

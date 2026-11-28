@@ -25,6 +25,9 @@
 | Dialog / Sheet | `Dialog` / `Sheet` | `kit.dialog` / `kit.sheet`：`onOk`/`onCancel` 拿到 Result |
 | Toast | `Toaster` + `toast(…)` | `kit.toast.Toaster` 住在 `State` 里，只在用到的文件生成 |
 | Tooltip / Menu / Popover | `Tooltip` / `Menu` / `Popover` | 包装式触发器：包住的那一个元素就是锚点 |
+| Tree | `Tree` / `TreeItem` | 递归 + 每节点自己的 `open`（`c.state`） |
+| Table | `Table` / `TableRow` / `TableCell` | nanoui 无表格控件：布局 + 表格角色 |
+| Command | `Command` | 搜索框 + 过滤列表，回调给原始索引 |
 
 ## 接下来：kit 已就绪
 
@@ -36,9 +39,8 @@
 
 | nsh | 障碍 |
 |---|---|
-| Table / DataTable | nanoui 无表格控件；Row/Column 能拼，但泛型列定义缺失 |
-| Tree | 需要递归组件 + 每行展开状态 |
-| Command / Combobox | `kit.picker` 有行为层，缺虚拟列表与输入法守卫的绑定 |
+| DataTable（可排序/可调整列） | `Table` 只有布局与角色，没有数据模型 |
+| Combobox | `kit.picker` 有行为层（虚拟列表、输入法守卫），还没绑定 |
 | OtpInput | 多格焦点管理 |
 | Carousel | 偏移 + 手势 |
 | List（虚拟列表） | `ui.list` 已有，编译器的 `.map` 还没有长列表优化（TODO #4） |

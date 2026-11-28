@@ -15,6 +15,10 @@ const has = harness.has;
 
 test {
     // The language's later features, the pickers, the kit's own widgets, the
+    // toaster, the two elements opened by what they wrap, and the components
+    // made of boxes (a tree, a table, a command): their tests live in files
+    // of their own.
+    // The language's later features, the pickers, the kit's own widgets, the
     // toaster, and the two elements opened by what they wrap: their tests
     // live in files of their own.
     _ = @import("tests_lang.zig");
@@ -22,6 +26,7 @@ test {
     _ = @import("tests_kit.zig");
     _ = @import("tests_toast.zig");
     _ = @import("tests_overlay.zig");
+    _ = @import("tests_components.zig");
     // widgets: their tests live in files of their own.
     _ = @import("tests_lang.zig");
     _ = @import("tests_pickers.zig");

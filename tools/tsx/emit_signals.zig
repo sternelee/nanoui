@@ -13,7 +13,8 @@ const exprAs = emit_mod.exprAs;
 
 // Signals.
 
-/// The string signals a `TextField` edits: `<TextField value={name()} />`
+/// The string signals a box edits: `<TextField value={name()} />` makes
+/// `name` the field's buffer, and so does the search box a `<Command>` draws.
 /// makes `name` the field's buffer.
 pub fn findTextFields(e: *Emit, s: *ast.Stmt) diag.Error!void {
     try walkStmt(e, s);
@@ -50,11 +51,11 @@ fn walkStmt(e: *Emit, s: *ast.Stmt) diag.Error!void {
 fn walkExpr(e: *Emit, ex: *ast.Expr) diag.Error!void {
     switch (ex.kind) {
         .jsx => |j| {
-            if (eq(j.name, "TextField")) {
+            if (eq(j.name, "TextField") or eq(j.name, "Command")) {
                 if (j.prop("value")) |v| {
                     if (v.kind == .call and v.kind.call.callee.kind == .ident and v.kind.call.args.len == 0) {
                         try e.text_bound.put(e.x.a, v.kind.call.callee.kind.ident, {});
-                    } else return e.x.fail(j.line, "a TextField's value is the signal it edits: value={{name()}}", .{});
+                    } else return e.x.fail(j.line, "a {s}'s value is the signal it edits: value={{name()}}", .{j.name});
                 }
             }
             for (j.props) |p| if (p.value) |v| try walkExpr(e, v);
