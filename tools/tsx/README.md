@@ -133,7 +133,7 @@ function App() {
   `TableCell`, `Command`, `Combobox`, `Carousel`, `Scroll`, `SafeArea`,
   `Toolbar`, `TitleBar`, `TextView`, `Link`, `HoverCard`, `OtpInput` and
   `AlertDialog`, `Calendar`, `DatePicker`, `TimeField`, `DataTable` and
-  `ColorPicker`. A
+  `ColorPicker`, `If` and `Each`. A
   capitalised name that is not one of these is a
   component. `key={t.id}` names an element in a list (`ui.keyInt` for a number,
   `ui.key` for a string).
@@ -349,6 +349,11 @@ function App() {
 
   card rather than inside it (`TODO.md` names it); its cells, the day it
   writes and the month it pages are right, the layout is not.
+- **Choice and loop, named**: `<If when={busy()}>…</If>` draws its children
+  while the condition holds — a `cond` that is not a bool is refused by name.
+  `<Each of={tasks()} as="t">…</Each>` draws them once per item, the item
+  bound to the name given (or `item`), which is what a `.map` does with less
+  punctuation. Both are sugar; neither is a box, so `class` on one says so.
 - **Children**: elements, text, `{expr}`, `{cond ? <A/> : <B/>}`,
   `{cond && <A/>}`, and `{list.map((x, i) => <Row key={x.id}>…</Row>)}`.
   Text parts and expressions in one `Text` are formatted into one string.
@@ -473,6 +478,7 @@ root that fills the window says `w-full h-full`.
 | `emit_media.zig` | `TextView`, `Link`, `HoverCard`, `OtpInput` and `AlertDialog` |
 | `emit_date.zig` | `Calendar`, `DatePicker` and `TimeField`, and the date maths a grid needs |
 | `emit_data.zig` | `DataTable` (columns checked against the row's record) and `ColorPicker` |
+| `emit_flow.zig` | `If` and `Each` |
 | `emit_text.zig` | a widget's text, template literals |
 | `main.zig` | the command; `compile` is the whole compiler |
 | `tests.zig` | the compiler's own tests; `tests_lang.zig`, `tests_pickers.zig`, `tests_kit.zig`, `tests_toast.zig` and `tests_overlay.zig` hold later features |

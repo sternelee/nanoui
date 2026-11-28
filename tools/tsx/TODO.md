@@ -108,6 +108,9 @@ idle app runs no JavaScript, no engine and no GC.
       its *block*, so the weekday row and the grid were nested inside the
       title row (and the day cells inside the weekday row). Each box is closed
       where its content ends, and the panel with the last week.
+- [x] **Choice and loop, named** — `If` (`when`, a bool) and `Each` (`of`, a
+      list, and `as`, the item's name). Sugar over `&&` and `.map`, and the
+      last two of nsh's elements that the compiler could already have said.
 - [x] **Callbacks** — a `Callback` per component, captures as a context
       struct in the frame's memory, `useState` for a component's own state.
 - [x] **Callbacks with a value** — `(t: Task) => void` as a `CallbackTask`,

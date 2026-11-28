@@ -29,6 +29,7 @@ test {
     _ = @import("tests_media.zig");
     _ = @import("tests_data.zig");
     _ = @import("tests_date.zig");
+    _ = @import("tests_flow.zig");
     _ = @import("tests_overlay.zig");
     _ = @import("tests_components.zig");
     // widgets: their tests live in files of their own.

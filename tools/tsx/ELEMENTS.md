@@ -40,6 +40,7 @@
 | Calendar / DatePicker / TimeField | `Calendar` / `DatePicker` / `TimeField` | `"YYYY-MM-DD"` / `"HH:MM"` 字符串；日历网格布局待修 |
 | DataTable | `DataTable` | 列名即记录字段，编译期校验 |
 | ColorPicker | `ColorPicker` | 主题色 + 调色板，值为 `"#rrggbb"` |
+| If / Each | `If` / `Each` | 条件与循环的语法糖（已有 `&&` / `.map`）|
 
 ## 接下来：kit 已就绪
 
