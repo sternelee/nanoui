@@ -364,17 +364,19 @@ pub const App = struct {
     fn launch(a: *App, d: *download.Download, c: *ui.Context) !void {
         // The format the preview chose, rebuilt from what the row kept: its
         // own URL when it is one file, its manifest when it is streamed.
-        const streamed = std.mem.endsWith(u8, d.media, ".m3u8") or std.mem.endsWith(u8, d.media, ".mpd");
+        // A playlist is read for its segments, not fetched as one file: the
+        // query has to be ignored, or `pl/<id>.m3u8?tag=29` reads as an MP4.
+        const streamed = media.isPlaylistUrl(d.media);
         const f = media.Format{
             .id = a.gpa.dupe(u8, d.quality) catch "",
             .label = a.gpa.dupe(u8, d.quality) catch "",
             .ext = a.gpa.dupe(u8, d.ext) catch "",
             .url = a.gpa.dupe(u8, if (streamed) "" else d.media) catch "",
             .audio_url = a.gpa.dupe(u8, d.audio_url) catch "",
-            .manifest = if (streamed) (if (std.mem.endsWith(u8, d.media, ".m3u8"))
-                media.Manifest{ .hls = a.gpa.dupe(u8, d.media) catch "" }
+            .manifest = if (streamed) (if (media.isDashUrl(d.media))
+                media.Manifest{ .dash = a.gpa.dupe(u8, d.media) catch "" }
             else
-                media.Manifest{ .dash = a.gpa.dupe(u8, d.media) catch "" }) else null,
+                media.Manifest{ .hls = a.gpa.dupe(u8, d.media) catch "" }) else null,
             .kind = if (std.mem.eql(u8, d.quality, "Audio")) .audio else .video,
             .size = d.total_bytes,
         };

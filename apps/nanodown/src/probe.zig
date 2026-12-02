@@ -12,6 +12,16 @@ pub fn main(init: std.process.Init) !void {
         std.debug.print("usage: probe <url> [--get <dir>]\n", .{});
         return;
     }
+    // `probe --join <video> <audio> <out>`: the mux path on its own, so a
+    // join that fails can be read without running the app.
+    if (args.len >= 5 and std.mem.eql(u8, args[1], "--join")) {
+        job.join(init.gpa, args[2], args[3], args[4], .{}) catch |e| {
+            std.debug.print("join: FAILED {s}\n", .{@errorName(e)});
+            return;
+        };
+        std.debug.print("join: ok {s}\n", .{args[4]});
+        return;
+    }
     var get_dir: []const u8 = "";
     if (args.len >= 4 and std.mem.eql(u8, args[2], "--get")) get_dir = args[3];
     const gpa = init.gpa;

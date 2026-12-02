@@ -133,6 +133,20 @@ pub const Site = enum {
     }
 };
 
+/// Whether a URL names a stream's playlist rather than one file. The query
+/// is ignored: X's master is `pl/<id>.m3u8?tag=29`, and reading the tail of
+/// the whole string would call it a plain MP4 and download 375 bytes of text.
+pub fn isPlaylistUrl(url: []const u8) bool {
+    const path = if (std.mem.indexOfScalar(u8, url, '?')) |q| url[0..q] else url;
+    return std.mem.endsWith(u8, path, ".m3u8") or std.mem.endsWith(u8, path, ".mpd");
+}
+
+/// Whether a URL names a DASH manifest rather than an HLS one.
+pub fn isDashUrl(url: []const u8) bool {
+    const path = if (std.mem.indexOfScalar(u8, url, '?')) |q| url[0..q] else url;
+    return std.mem.endsWith(u8, path, ".mpd");
+}
+
 /// What one quality is: its label, its size, and how to fetch it.
 pub const Format = struct {
     /// The id the site gives it, as YouTube's `137`. Empty for a plain file.
