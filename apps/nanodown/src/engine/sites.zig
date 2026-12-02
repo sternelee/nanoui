@@ -40,6 +40,18 @@ pub fn siteFormats(gpa: std.mem.Allocator, host: []const u8, url: []const u8, bo
             if (out.items.len == 0) try streaming(gpa, url, body, out);
         },
         .peertube => try api.peertube(gpa, url, body, out),
+        .tiktok => try api.tiktok(gpa, url, out),
+        .reddit => try api.reddit(gpa, url, out),
+        .bluesky => try api.bluesky(gpa, url, out),
+        .loom => try api.loom(gpa, url, out),
+        .pinterest => try api.pinterest(gpa, url, out),
+        .tumblr => try api.tumblr(gpa, url, out),
+        .newgrounds => try api.newgrounds(gpa, url, out),
+        .vk => try api.vk(gpa, url, out),
+        .ok => try api.ok(gpa, url, out),
+        .rutube => try api.rutube(gpa, url, out),
+        .snapchat => try api.snapchat(gpa, url, out),
+        .instagram => try api.instagram(gpa, url, out),
         else => {
             if (std.mem.indexOf(u8, body, "PeerTube") != null or std.mem.indexOf(u8, body, "/videos/embed/") != null) {
                 try api.peertube(gpa, url, body, out);

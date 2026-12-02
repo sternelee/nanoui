@@ -35,6 +35,10 @@ pub const Site = enum {
     soundcloud,
     mixcloud,
     bandcamp,
+    newgrounds,
+    ok,
+    rutube,
+    snapchat,
     generic,
 
     /// The name the window shows: "YouTube", "SoundCloud", "Vimeo".
@@ -71,6 +75,10 @@ pub const Site = enum {
             .soundcloud => "SoundCloud",
             .mixcloud => "Mixcloud",
             .bandcamp => "Bandcamp",
+            .newgrounds => "Newgrounds",
+            .ok => "OK.ru",
+            .rutube => "Rutube",
+            .snapchat => "Snapchat",
             .generic => "the web",
         };
     }
@@ -114,7 +122,9 @@ pub const Site = enum {
             .{ "loom.com", .loom },           .{ "ted.com", .ted },
             .{ "archive.org", .archive },     .{ "streamable.com", .streamable },
             .{ "soundcloud.com", .soundcloud }, .{ "mixcloud.com", .mixcloud },
-            .{ "bandcamp.com", .bandcamp },
+            .{ "bandcamp.com", .bandcamp }, .{ "newgrounds.com", .newgrounds },
+            .{ "ok.ru", .ok },           .{ "rutube.ru", .rutube },
+            .{ "snapchat.com", .snapchat },
         };
         for (table) |e| {
             if (std.mem.indexOf(u8, host, e[0]) != null) return e[1];

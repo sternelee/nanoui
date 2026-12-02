@@ -378,10 +378,17 @@ Read by the app itself:
 | Twitch | Live channels, clips, VODs |
 | Kick | Live channels, broadcasts, clips |
 | PeerTube | Any instance |
-| Instagram, Facebook, X, Threads, Bluesky, TikTok, Reddit, Tumblr, Pinterest, Imgur | Posts |
-| Dailymotion, Rumble, Odysee, VK, Douyin, Xiaohongshu, Weibo, Kuaishou, Loom, TED, Internet Archive, Streamable | Videos |
+| Instagram, Facebook, X, Threads, Bluesky, TikTok, Reddit, Tumblr, Pinterest, Imgur, Snapchat | Posts |
+| Dailymotion, VK, OK.ru, Rutube, Loom, Newgrounds, Streamable, Rumble, Odysee, Douyin, Xiaohongshu, Weibo, Kuaishou, TED, Internet Archive | Videos |
 | SoundCloud | Tracks, sets, artists |
 | Mixcloud, Bandcamp | Tracks and sets |
+
+Several of these readers are ported from [cobalt](https://github.com/imputnet/cobalt)'s
+`api/src/processing/services` (TikTok, Reddit, Bluesky, Loom, Pinterest, Tumblr,
+Newgrounds, VK, OK.ru, Rutube, Snapchat, Instagram). Two need a credential the app
+does not ship: set `NANODOWN_VK_CLIENT_SECRET` and `NANODOWN_TUMBLR_API_KEY` in the
+environment, or those two sites return nothing. Vimeo's DRM-protected showcase is
+still refused before any byte is fetched.
 
 Every other page that shows its video plainly downloads from its link; for
 the rest, open it in the browser and play it.

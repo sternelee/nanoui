@@ -39,6 +39,15 @@ site's own player run, and takes the media requests the player makes
 with a request of this engine's own before it is offered, so the quality list
 never holds one whose Download button would fail.
 
+**Sites it reads itself.** YouTube, Bilibili, Vimeo, Twitch, Kick, PeerTube,
+SoundCloud, Mixcloud, Bandcamp, Dailymotion, Streamable, VK, OK.ru, Rutube,
+Newgrounds, Loom, plus post readers for Instagram, Facebook, X, Threads,
+Bluesky, TikTok, Reddit, Tumblr, Pinterest and Snapchat. Several are ported from
+[cobalt](https://github.com/imputnet/cobalt)'s `api/src/processing/services`.
+VK and Tumblr want a credential in the environment (`NANODOWN_VK_CLIENT_SECRET`,
+`NANODOWN_TUMBLR_API_KEY`); without one those two return nothing. Any other page
+is read for the `<video>`/`og:video` it declares, and `⌘B` covers the rest.
+
 ## What it does not do
 
 - **DRM.** Netflix, Disney+, Spotify and the like are not downloadable, and the
