@@ -232,3 +232,30 @@ fn wrap(gpa: std.mem.Allocator, kind: *const [4]u8, parts: []const []const u8) !
     }
     return out;
 }
+
+
+test "the movie header is written, and says how long the movie runs" {
+    // QuickTime refuses a file whose `moov` has no `mvhd`; ffmpeg fills the
+    // gap, so a missing header only shows up in the player.
+    const gpa = std.testing.allocator;
+    var v: mux.Track = .{ .kind = .video, .timescale = 1000 };
+    defer v.deinit(gpa);
+    v.sample_entry = try gpa.dupe(u8, "");
+    try v.samples.append(gpa, .{ .offset = 0, .size = 4, .dts = 0, .duration = 2500, .key = true });
+
+    const movie = mux_write.movieTimescale(.{ &v, null });
+    try std.testing.expectEqual(@as(u32, 1000), movie.timescale);
+    try std.testing.expectEqual(@as(u64, 2500), movie.duration);
+
+    var buf: std.Io.Writer.Allocating = .init(gpa);
+    defer buf.deinit();
+    try mux_write.writeMvhd(&buf.writer, .{ &v, null }, movie.timescale, movie.duration);
+    const bytes = buf.writer.buffered();
+    try std.testing.expectEqualStrings("mvhd", bytes[4..8]);
+    // version 0, then timescale and duration at fixed offsets.
+    try std.testing.expectEqual(@as(u8, 0), bytes[8]);
+    const ts = std.mem.readInt(u32, bytes[20..24], .big);
+    const dur = std.mem.readInt(u32, bytes[24..28], .big);
+    try std.testing.expectEqual(@as(u32, 1000), ts);
+    try std.testing.expectEqual(@as(u32, 2500), dur);
+}

@@ -108,10 +108,15 @@ fn writeMoov(w: anytype, tracks: [2]?*const Track, data_start: *const [2]u64, da
     defer body.deinit();
     const b = &body.writer;
 
+    // `mvhd` is required, and QuickTime refuses a file without it: it is the
+    // movie header, and the one box that says how long the whole runs.
+    const movie = movieTimescale(tracks);
+    try writeMvhd(b, tracks, movie.timescale, movie.duration);
+
     var track_id: u32 = 1;
     for (tracks, 0..) |maybe, ti| {
-        const t = maybe orelse continue;
-        try writeTrak(b, t, track_id, data_start[ti]);
+        const t = maybe orelse return;
+        try writeTrak(b, t, track_id, data_start[ti], movie.timescale);
         track_id += 1;
     }
     try writeUdta(b, tags);
@@ -122,20 +127,67 @@ fn writeMoov(w: anytype, tracks: [2]?*const Track, data_start: *const [2]u64, da
     _ = data_len;
 }
 
-fn writeTrak(w: anytype, t: *const Track, id: u32, data_start: u64) !void {
+/// The movie's timescale and length. 1000 ticks a second is what every
+/// writer uses, and it keeps the duration exact enough for a player's
+/// scrubber without overflowing 32 bits on a long file.
+const Movie = struct { timescale: u32, duration: u64 };
+
+pub fn movieTimescale(tracks: [2]?*const Track) Movie {
+    const ts: u32 = 1000;
+    var longest: f64 = 0;
+    for (tracks) |maybe| {
+        const t = maybe orelse continue;
+        const secs = t.seconds();
+        if (secs > longest) longest = secs;
+    }
+    return .{ .timescale = ts, .duration = @intFromFloat(longest * @as(f64, @floatFromInt(ts))) };
+}
+
+/// `mvhd`: the movie header. Required by the format, and the box QuickTime
+/// reads first: without it the file is "not compatible".
+pub fn writeMvhd(w: anytype, tracks: [2]?*const Track, timescale: u32, duration: u64) !void {
+    var highest_id: u32 = 0;
+    for (tracks) |maybe| {
+        if (maybe != null) highest_id += 1;
+    }
+    try box(w, "mvhd", struct {
+        fn f(ww: anytype, ts: u32, dur: u64, next_id: u32) !void {
+            try ww.writeInt(u32, 0x00000000, .big); // version 0, flags
+            try ww.writeInt(u32, 0, .big); // creation
+            try ww.writeInt(u32, 0, .big); // modification
+            try ww.writeInt(u32, ts, .big); // timescale
+            try ww.writeInt(u32, @intCast(dur), .big); // duration
+            try ww.writeInt(u32, 0x00010000, .big); // rate 1.0
+            try ww.writeInt(u16, 0x0100, .big); // volume 1.0
+            try ww.writeInt(u16, 0, .big); // reserved
+            try ww.writeInt(u32, 0, .big); // reserved
+            try ww.writeInt(u32, 0, .big); // reserved
+            // unity matrix
+            const m = [_]u32{ 0x00010000, 0, 0, 0, 0x00010000, 0, 0, 0, 0x40000000 };
+            for (m) |v| try ww.writeInt(u32, v, .big);
+            // pre_defined[6]
+            for (0..6) |_| try ww.writeInt(u32, 0, .big);
+            try ww.writeInt(u32, next_id + 1, .big); // next track id
+        }
+    }.f, .{ timescale, duration, highest_id });
+}
+
+fn writeTrak(w: anytype, t: *const Track, id: u32, data_start: u64, movie_ts: u32) !void {
     var body: std.Io.Writer.Allocating = .init(std.heap.page_allocator);
     defer body.deinit();
     const b = &body.writer;
 
     // tkhd: version 0, flags 3 (enabled, in movie).
     try box(b, "tkhd", struct {
-        fn f(ww: anytype, tt: *const Track, tid: u32) !void {
+        fn f(ww: anytype, tt: *const Track, tid: u32, mts: u32) !void {
             try ww.writeInt(u32, 0x00000003, .big); // version 0, flags
             try ww.writeInt(u32, 0, .big); // creation
             try ww.writeInt(u32, 0, .big); // modification
             try ww.writeInt(u32, tid, .big); // track id
             try ww.writeInt(u32, 0, .big); // reserved
-            try ww.writeInt(u32, 0, .big); // duration
+            // The track's length, in the movie's timescale: a zero here is a
+            // track QuickTime shows as empty.
+            try ww.writeInt(u32, @intCast(@as(u64, @intFromFloat(tt.seconds() * @as(f64, @floatFromInt(mts))))), .big); // duration
             try ww.writeInt(u32, 0, .big);
             try ww.writeInt(u32, 0, .big);
             try ww.writeInt(u16, 0, .big); // layer
@@ -148,7 +200,7 @@ fn writeTrak(w: anytype, t: *const Track, id: u32, data_start: u64) !void {
             try ww.writeInt(u32, @as(u32, tt.width) << 16, .big);
             try ww.writeInt(u32, @as(u32, tt.height) << 16, .big);
         }
-    }.f, .{ t, id });
+    }.f, .{ t, id, movie_ts });
 
     // mdia: mdhd, hdlr, minf.
     var mdia: std.Io.Writer.Allocating = .init(std.heap.page_allocator);
