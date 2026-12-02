@@ -30,6 +30,37 @@ pub fn expandHls(gpa: std.mem.Allocator, base: []const u8, manifest_url: []const
         });
         return;
     }
+    // A master that keeps its sound in a rendition of its own (X does) is
+    // offered as the master, not as its picture-only variants: a variant's
+    // playlist has no audio, and downloading one gives a silent file. The
+    // job reads the master, picks the variant, and fetches the track too.
+    var has_audio = false;
+    for (p.variants.items) |v| {
+        if (p.audioRendition(v.audio_group) != null) {
+            has_audio = true;
+            break;
+        }
+    }
+    if (has_audio) {
+        var best: ?hls.Variant = null;
+        for (p.variants.items) |v| {
+            if (best == null or v.height > best.?.height) best = v;
+        }
+        const top = best.?;
+        try out.append(gpa, .{
+            .id = try gpa.dupe(u8, "hls"),
+            .label = try gpa.dupe(u8, if (top.height > 0) top.label else "Auto"),
+            .ext = try gpa.dupe(u8, "mp4"),
+            .manifest = .{ .hls = try gpa.dupe(u8, manifest_url) },
+            .kind = kind,
+            .width = top.width,
+            .height = top.height,
+            .bitrate = top.bandwidth,
+            .codec = try gpa.dupe(u8, top.codecs),
+            .duration = p.duration(),
+        });
+        return;
+    }
     for (p.variants.items) |v| {
         try out.append(gpa, .{
             .id = try gpa.dupe(u8, v.url),

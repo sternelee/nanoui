@@ -13,6 +13,28 @@ pub const Variant = struct {
     height: u32 = 0,
     bandwidth: u32 = 0,
     codecs: []const u8 = "",
+    /// The `AUDIO="group"` this variant's sound comes from, when the master
+    /// keeps it as a rendition of its own (X, and HLS in general).
+    audio_group: []const u8 = "",
+};
+
+/// A rendition a master playlist names outside its variants: an audio track
+/// (`TYPE=AUDIO`), which a video variant references by `AUDIO="group"`.
+pub const Rendition = struct {
+    /// The media playlist's URL, resolved against the master's.
+    url: []const u8 = "",
+    /// `AUDIO`, `SUBTITLES`, `CLOSED-CAPTIONS`.
+    kind: []const u8 = "",
+    /// The `GROUP-ID` a variant's `AUDIO="..."` names.
+    group: []const u8 = "",
+    /// `NAME="Audio"`, as the playlist spells it.
+    name: []const u8 = "",
+    /// `LANGUAGE="en"`, when it says.
+    language: []const u8 = "",
+    /// The declared bandwidth, when the group id carries one.
+    bandwidth: u32 = 0,
+    /// `DEFAULT=YES`: the one a player picks when nothing else says.
+    is_default: bool = false,
 };
 
 /// One segment of a media playlist.
@@ -27,6 +49,8 @@ pub const Segment = struct {
 pub const Playlist = struct {
     /// The variants, when this is a master playlist.
     variants: std.ArrayList(Variant) = .empty,
+    /// The audio and subtitle renditions a master names outside its variants.
+    renditions: std.ArrayList(Rendition) = .empty,
     /// The segments, when this is a media playlist.
     segments: std.ArrayList(Segment) = .empty,
     /// The encryption key's URL, when the segments are encrypted.
@@ -46,8 +70,17 @@ pub const Playlist = struct {
             gpa.free(v.url);
             gpa.free(v.label);
             gpa.free(v.codecs);
+            gpa.free(v.audio_group);
         }
         p.variants.deinit(gpa);
+        for (p.renditions.items) |r| {
+            gpa.free(r.url);
+            gpa.free(r.kind);
+            gpa.free(r.group);
+            gpa.free(r.name);
+            gpa.free(r.language);
+        }
+        p.renditions.deinit(gpa);
         for (p.segments.items) |s| gpa.free(s.url);
         p.segments.deinit(gpa);
         if (p.key.len > 0) gpa.free(p.key);
@@ -57,6 +90,20 @@ pub const Playlist = struct {
 
     pub fn isMaster(p: *const Playlist) bool {
         return p.variants.items.len > 0;
+    }
+
+    /// The audio rendition a player would pick: the one a variant names by
+    /// `AUDIO="group"`, else the default, else the first with a URL.
+    pub fn audioRendition(p: *const Playlist, group: []const u8) ?Rendition {
+        var fallback: ?Rendition = null;
+        for (p.renditions.items) |r| {
+            if (r.url.len == 0) continue;
+            if (!std.mem.eql(u8, r.kind, "AUDIO")) continue;
+            if (group.len > 0 and std.mem.eql(u8, r.group, group)) return r;
+            if (fallback == null) fallback = r;
+            if (r.is_default) return r;
+        }
+        return fallback;
     }
 
     /// Its segments are MPEG-TS, not fMP4: the file it makes is a `.ts`.
@@ -106,6 +153,10 @@ pub fn parse(gpa: std.mem.Allocator, base: []const u8, text: []const u8) !Playli
     while (lines.next()) |raw| {
         const line = std.mem.trim(u8, raw, " \t\r");
         if (line.len == 0) continue;
+        if (std.mem.startsWith(u8, line, "#EXT-X-MEDIA:")) {
+            try p.renditions.append(gpa, try parseMedia(gpa, base, line["#EXT-X-MEDIA:".len..]));
+            continue;
+        }
         if (std.mem.startsWith(u8, line, "#EXT-X-STREAM-INF:")) {
             pending_variant = try parseStreamInf(gpa, line["#EXT-X-STREAM-INF:".len..]);
             continue;
@@ -188,7 +239,7 @@ pub fn parse(gpa: std.mem.Allocator, base: []const u8, text: []const u8) !Playli
 }
 
 fn parseStreamInf(gpa: std.mem.Allocator, attrs: []const u8) !Variant {
-    var v: Variant = .{ .url = try gpa.dupe(u8, ""), .label = try gpa.dupe(u8, ""), .codecs = try gpa.dupe(u8, "") };
+    var v: Variant = .{ .url = try gpa.dupe(u8, ""), .label = try gpa.dupe(u8, ""), .codecs = try gpa.dupe(u8, ""), .audio_group = try gpa.dupe(u8, "") };
     var it = std.mem.splitScalar(u8, attrs, ',');
     while (it.next()) |pair| {
         const eq = std.mem.indexOfScalar(u8, pair, '=') orelse continue;
@@ -204,6 +255,9 @@ fn parseStreamInf(gpa: std.mem.Allocator, attrs: []const u8) !Variant {
         } else if (std.mem.eql(u8, k, "CODECS")) {
             gpa.free(v.codecs);
             v.codecs = try gpa.dupe(u8, val);
+        } else if (std.mem.eql(u8, k, "AUDIO")) {
+            gpa.free(v.audio_group);
+            v.audio_group = try gpa.dupe(u8, val);
         }
     }
     if (v.height > 0) {
@@ -369,4 +423,77 @@ test "a DRM stream is told from a plain one" {
     var r = try parse(gpa, "https://x.com/a/l.m3u8", none);
     defer r.deinit(gpa);
     try std.testing.expect(!r.isDrm());
+}
+
+/// One `#EXT-X-MEDIA` line: an audio or subtitle rendition the master names
+/// outside its variants. `URI` is optional (a `CLOSED-CAPTIONS` has none).
+fn parseMedia(gpa: std.mem.Allocator, base: []const u8, attrs: []const u8) !Rendition {
+    var r: Rendition = .{
+        .url = try gpa.dupe(u8, ""),
+        .kind = try gpa.dupe(u8, ""),
+        .group = try gpa.dupe(u8, ""),
+        .name = try gpa.dupe(u8, ""),
+        .language = try gpa.dupe(u8, ""),
+    };
+    errdefer {
+        gpa.free(r.url);
+        gpa.free(r.kind);
+        gpa.free(r.group);
+        gpa.free(r.name);
+        gpa.free(r.language);
+    }
+    var it = std.mem.splitScalar(u8, attrs, ',');
+    while (it.next()) |pair| {
+        const eq = std.mem.indexOfScalar(u8, pair, '=') orelse continue;
+        const k = std.mem.trim(u8, pair[0..eq], " ");
+        const val = std.mem.trim(u8, pair[eq + 1 ..], " \"");
+        if (std.mem.eql(u8, k, "TYPE")) {
+            gpa.free(r.kind);
+            r.kind = try gpa.dupe(u8, val);
+        } else if (std.mem.eql(u8, k, "GROUP-ID")) {
+            gpa.free(r.group);
+            r.group = try gpa.dupe(u8, val);
+        } else if (std.mem.eql(u8, k, "NAME")) {
+            gpa.free(r.name);
+            r.name = try gpa.dupe(u8, val);
+        } else if (std.mem.eql(u8, k, "LANGUAGE")) {
+            gpa.free(r.language);
+            r.language = try gpa.dupe(u8, val);
+        } else if (std.mem.eql(u8, k, "DEFAULT")) {
+            r.is_default = std.mem.eql(u8, val, "YES");
+        } else if (std.mem.eql(u8, k, "URI")) {
+            const abs = try resolve(gpa, base, val);
+            defer gpa.free(abs);
+            gpa.free(r.url);
+            r.url = try gpa.dupe(u8, abs);
+        }
+    }
+    // X names its audio groups `audio-64000`: the number is the bitrate, and
+    // it is what picks the better of two tracks of the same language.
+    if (std.mem.lastIndexOfScalar(u8, r.group, '-')) |dash| {
+        r.bandwidth = std.fmt.parseInt(u32, r.group[dash + 1 ..], 10) catch 0;
+    }
+    return r;
+}
+
+test "a master's audio rendition is resolved and picked by its variant's group" {
+    const text =
+        \\#EXTM3U
+        \\#EXT-X-MEDIA:NAME="Audio",TYPE=AUDIO,GROUP-ID="audio-32000",AUTOSELECT=YES,URI="/pl/mp4a/32000/a.m3u8"
+        \\#EXT-X-MEDIA:NAME="Audio",TYPE=AUDIO,GROUP-ID="audio-64000",AUTOSELECT=YES,URI="/pl/mp4a/64000/b.m3u8"
+        \\#EXT-X-STREAM-INF:BANDWIDTH=344435,RESOLUTION=320x556,AUDIO="audio-32000"
+        \\/pl/avc1/320x556/small.m3u8
+        \\#EXT-X-STREAM-INF:BANDWIDTH=775173,RESOLUTION=480x836,AUDIO="audio-64000"
+        \\/pl/avc1/480x836/big.m3u8
+    ;
+    var p = try parse(std.testing.allocator, "https://video.twimg.com/amplify_video/1/pl/abc.m3u8", text);
+    defer p.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 2), p.renditions.items.len);
+    try std.testing.expectEqualStrings("audio-64000", p.variants.items[1].audio_group);
+    const a = p.audioRendition(p.variants.items[1].audio_group).?;
+    try std.testing.expectEqualStrings("https://video.twimg.com/pl/mp4a/64000/b.m3u8", a.url);
+    try std.testing.expectEqual(@as(u32, 64000), a.bandwidth);
+    // The smaller variant names the smaller track.
+    const b = p.audioRendition(p.variants.items[0].audio_group).?;
+    try std.testing.expectEqualStrings("https://video.twimg.com/pl/mp4a/32000/a.m3u8", b.url);
 }

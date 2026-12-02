@@ -123,13 +123,46 @@ pub fn xPost(gpa: std.mem.Allocator, url: []const u8, out: *std.ArrayList(media.
 }
 
 fn collectXVariants(gpa: std.mem.Allocator, body: []const u8, out: *std.ArrayList(media.Format)) !void {
+    // X hands back two shapes: a per-quality `pl/avc1/<w>x<h>/<id>.m3u8` that
+    // carries picture only, and a `pl/<id>.m3u8` master whose `EXT-X-MEDIA`
+    // names the audio tracks. The master is the one that plays with sound,
+    // so it is taken first and the picture-only playlists are dropped.
+    var master: ?[]const u8 = null;
     var i: usize = 0;
     while (std.mem.indexOfPos(u8, body, i, "https://video.twimg.com/")) |at| {
         var end = at;
         while (end < body.len and body[end] != '"' and body[end] != '\\' and body[end] != ' ') : (end += 1) {}
         const u = body[at..end];
         i = end;
+        if (std.mem.indexOf(u8, u, ".m3u8") == null) continue;
+        // `pl/<id>.m3u8` is the master; `pl/avc1/...` and `pl/mp4a/...` are
+        // one rendition of it.
+        if (std.mem.indexOf(u8, u, "/pl/avc1/") != null) continue;
+        if (std.mem.indexOf(u8, u, "/pl/mp4a/") != null) continue;
+        if (std.mem.indexOf(u8, u, "/pl/") != null) {
+            master = u;
+            break;
+        }
+    }
+    if (master) |m| {
+        try out.append(gpa, .{
+            .id = try gpa.dupe(u8, "hls"),
+            .label = try gpa.dupe(u8, "Auto"),
+            .ext = try gpa.dupe(u8, "mp4"),
+            .manifest = .{ .hls = try gpa.dupe(u8, m) },
+            .kind = .video,
+        });
+    }
+
+    i = 0;
+    while (std.mem.indexOfPos(u8, body, i, "https://video.twimg.com/")) |at| {
+        var end = at;
+        while (end < body.len and body[end] != '"' and body[end] != '\\' and body[end] != ' ') : (end += 1) {}
+        const u = body[at..end];
+        i = end;
         if (std.mem.indexOf(u8, u, ".mp4") == null and std.mem.indexOf(u8, u, ".m3u8") == null) continue;
+        // The master already covers every picture-only playlist.
+        if (master != null and std.mem.indexOf(u8, u, ".m3u8") != null) continue;
         // Deduplicate by URL.
         var dup = false;
         for (out.items) |f| {
@@ -509,4 +542,37 @@ test "reddit fallback_url splits into video and companion audio" {
     const p2 = redditParts(plain, &a2);
     try std.testing.expectEqualStrings("https://v.redd.it/xyz/video.mp4", p2.video);
     try std.testing.expectEqualStrings("https://v.redd.it/xyz/video_audio.mp4", p2.audio);
+}
+
+test "x's master playlist is taken, and its picture-only playlists are not" {
+    // The shape X returns: a master `pl/<id>.m3u8`, a per-quality
+    // `pl/avc1/<w>x<h>/<id>.m3u8`, and the plain MP4s.
+    const body =
+        \\{"video_info":{"variants":[
+        \\{"content_type":"application/x-mpegURL","url":"https://video.twimg.com/amplify_video/1/pl/abc123.m3u8?tag=29"},
+        \\{"content_type":"video/mp4","url":"https://video.twimg.com/amplify_video/1/vid/avc1/480x836/a.mp4?tag=29"},
+        \\{"content_type":"application/x-mpegURL","url":"https://video.twimg.com/amplify_video/1/pl/avc1/480x836/b.m3u8"}
+        \\]}}
+    ;
+    var out: std.ArrayList(media.Format) = .empty;
+    defer {
+        for (out.items) |f| {
+            std.testing.allocator.free(f.id);
+            std.testing.allocator.free(f.label);
+            std.testing.allocator.free(f.ext);
+            std.testing.allocator.free(f.url);
+            std.testing.allocator.free(f.codec);
+            if (f.manifest) |m| switch (m) {
+                .hls => |h| std.testing.allocator.free(h),
+                .dash => |d| std.testing.allocator.free(d),
+            };
+        }
+        out.deinit(std.testing.allocator);
+    }
+    try collectXVariants(std.testing.allocator, body, &out);
+    // The master, and the one plain MP4. The picture-only playlist is gone.
+    try std.testing.expectEqual(@as(usize, 2), out.items.len);
+    const first = out.items[0].manifest.?.hls;
+    try std.testing.expectEqualStrings("https://video.twimg.com/amplify_video/1/pl/abc123.m3u8?tag=29", first);
+    try std.testing.expectEqualStrings("https://video.twimg.com/amplify_video/1/vid/avc1/480x836/a.mp4?tag=29", out.items[1].url);
 }
