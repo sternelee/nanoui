@@ -6,6 +6,7 @@ const app_state = @import("app_state.zig");
 const view = @import("view.zig");
 const settings_view = @import("settings_view.zig");
 const cmd = @import("cmd.zig");
+const island = @import("island.zig");
 
 pub fn main(init: std.process.Init) !void {
     // Children (`gh`, the agents) inherit this environment; without it they
@@ -19,14 +20,24 @@ pub fn main(init: std.process.Init) !void {
         .quit_on_last_window_closed = false,
     });
     defer app.destroy();
-    const scr = app_state.islandScreen() orelse return error.NoScreen;
-    var state = app_state.State.init(init.gpa, app);
+    var state = app_state.State.init(init.gpa, init.io, app);
     defer state.deinit();
     state.opener = settings_view.open;
-    // The notch's own row where there is one, the menu bar's otherwise, and
-    // room below it for the island to open into.
-    state.row_h = @floatCast(@max(32, scr.menuBarHeight()));
-    state.open_h = state.row_h + view.open_extra;
+    // The island's geometry comes from the screen it lives on: the real
+    // camera cutout where there is one, a small bar on the menu bar's row
+    // where there is not. Both windows are placed from the same centre.
+    state.geom = if (app_state.islandScreen()) |scr| island.geometry(
+        @floatCast(scr.frame.x),
+        @floatCast(scr.frame.width),
+        @floatCast(scr.frame.y),
+        @floatCast(scr.menuBarHeight()),
+        if (scr.notch) |n| .{
+            .x = @floatCast(n.x),
+            .width = @floatCast(n.width),
+            .height = @floatCast(n.height),
+        } else null,
+    ) else island.geometry(0, 0, 0, 0, null);
+    const g = state.geom;
     state.notch = try app.newWindow(.{
         .title = "noop",
         // Born closed and closed for good where size is concerned: a
@@ -36,10 +47,10 @@ pub fn main(init: std.process.Init) !void {
         // this one grown: a resized window is a live resize whose layer
         // flashes, and a wide window here would eat the clicks of
         // everything around the notch while saying nothing.
-        .width = view.capsule_w,
-        .height = state.row_h,
-        .x = scr.frame.x + (scr.frame.width - view.capsule_w) / 2,
-        .y = scr.frame.y,
+        .width = g.capsuleW(),
+        .height = g.row_h,
+        .x = g.left(g.capsuleW()),
+        .y = g.y,
         .resizable = false,
         .decorations = false,
         .kind = .panel,
@@ -63,13 +74,13 @@ pub fn main(init: std.process.Init) !void {
 /// covers the capsule window underneath, which holds the exact picture of
 /// it at rest.
 fn openPanel(state: *app_state.State) void {
-    const scr = app_state.islandScreen() orelse return;
+    const g = state.geom;
     state.panel = state.app.newWindow(.{
         .title = "noop island",
-        .width = view.panel_w,
-        .height = state.open_h,
-        .x = scr.frame.x + (scr.frame.width - view.panel_w) / 2,
-        .y = scr.frame.y,
+        .width = g.panelWidth(),
+        .height = g.open_h,
+        .x = g.left(g.panelWidth()),
+        .y = g.y,
         .resizable = false,
         .decorations = false,
         .kind = .panel,

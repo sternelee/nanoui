@@ -16,3 +16,4 @@ hillclimb/zig-pkg/
 .rpi/
 lean-proofs/.lake/
 .nanoui/
+.omx/

@@ -276,10 +276,12 @@ fn mouseMoved(obj: objc.Object, _: objc.SEL, event: objc.Object) callconv(.c) vo
 fn mouseExited(obj: objc.Object, _: objc.SEL, _: objc.Object) callconv(.c) void {
     const s = surfaceOf(obj) orelse return;
     s.ctx.input.mouse = .{ .x = -1e6, .y = -1e6 };
-    if (s.ctx.hot != 0) {
-        s.ctx.updateHot();
-        s.frame();
-    }
+    // Always a frame: a view that follows the pointer inside a box (a notch
+    // island that opens on hover) reads the position itself, so leaving
+    // changes no `hot` and would otherwise never see the pointer gone.
+    // The frame is drawn once, on the exit, so an idle app still never polls.
+    s.ctx.updateHot();
+    s.frame();
 }
 
 /// A trackpad's pinch: `input.zoom`, about the pointer.

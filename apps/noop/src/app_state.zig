@@ -8,11 +8,15 @@ const prompt = @import("prompt.zig");
 const agent = @import("agent.zig");
 const cmd = @import("cmd.zig");
 const store = @import("store.zig");
+const island = @import("island.zig");
 
 /// The screen the island lives on: the notched one when there is one, the
 /// primary otherwise — a notch card belongs over the hardware notch, not
 /// wherever the focused window happens to be.
 pub fn islandScreen() ?nanoui.screens.Screen {
+    // Only the Mac reports a camera cutout; elsewhere `nanoui.screens` is
+    // an empty struct, and the caller places a bar from the window itself.
+    if (!@hasDecl(nanoui.screens, "list")) return null;
     var buf: [8]nanoui.screens.Screen = undefined;
     for (nanoui.screens.list(&buf)) |s| if (s.hasNotch()) return s;
     return nanoui.screens.primary();
@@ -43,6 +47,7 @@ pub const Answer = struct {
 
 pub const State = struct {
     gpa: std.mem.Allocator,
+    io: std.Io,
     app: *nanoui.App,
     kv: nanoui.kv.Store,
 
@@ -71,9 +76,6 @@ pub const State = struct {
     /// so `syncPanel` clears it as the panel comes up.
     hover_capsule: bool = false,
     hover_panel: bool = false,
-    /// The panel view's say, each frame it draws: springs at rest, nothing
-    /// asking for the island — the panel window can leave the screen.
-    panel_rests: bool = true,
     /// A panel creation is queued (or underway): a window made mid-frame
     /// draws its first frame inside ours, so it is made on the next turn
     /// of the run loop, and only once.
@@ -107,16 +109,16 @@ pub const State = struct {
     status: []u8 = &.{},
     tone: Tone = .quiet,
 
-    /// The notch's own row height, and how tall the island stands open.
-    /// Set by `main`, from the screen it is drawn on.
-    row_h: f32 = 38,
-    open_h: f32 = 252,
+    /// The island's geometry and open/closed intent, from the screen it
+    /// lives on. `main` sets the geometry; the view ticks the intent.
+    geom: island.Geometry = undefined,
+    open: island.Open = .{},
 
     // ------------------------------------------------------------ lifetime
 
-    pub fn init(gpa: std.mem.Allocator, app: *nanoui.App) State {
+    pub fn init(gpa: std.mem.Allocator, io: std.Io, app: *nanoui.App) State {
         const kv = nanoui.kv.standard();
-        var s: State = .{ .gpa = gpa, .app = app, .kv = kv };
+        var s: State = .{ .gpa = gpa, .io = io, .app = app, .kv = kv };
         s.settings = store.loadSettings(gpa, kv);
         const stored = store.loadItems(gpa, kv);
         defer gpa.free(stored);
@@ -211,8 +213,15 @@ pub const State = struct {
     /// Whether the island stands open: the pointer on either of its
     /// windows, a run going, or something waiting to be seen.
     pub fn islandOpen(self: *State) bool {
-        return self.hover_capsule or self.hover_panel or
-            self.screen == .run or self.runs.items.len > 0 or self.waiting() > 0;
+        return self.open.expanded();
+    }
+
+    /// A monotonic millisecond clock shared by both windows. Each view's
+    /// `c.time` starts when its own surface was made, so it cannot time a
+    /// grace period that spans the two; this can.
+    pub fn nowMs(self: *const State) u64 {
+        const ns = std.Io.Clock.awake.now(self.io).nanoseconds;
+        return @intCast(@divFloor(@max(0, ns), std.time.ns_per_ms));
     }
 
     /// Shows the panel window once the island opens, hides it once its
@@ -236,7 +245,9 @@ pub const State = struct {
                 // whose view would ask for the panel again before the
                 // field is set.
                 self.panel_making = true;
-                nanoui.App.soon(@ptrCast(self), makePanel);
+                // `after(0)`, not `soon`: only the Mac's run loop has the
+                // latter, and this app builds everywhere.
+                nanoui.App.after(0, @ptrCast(self), makePanel);
             } else if (self.panel != null and !self.panel.?.isVisible()) {
                 self.panel.?.show();
             }
@@ -245,12 +256,18 @@ pub const State = struct {
             if (self.panel) |p| {
                 if (p.isVisible()) self.hover_capsule = false;
             }
-        } else if (self.panel_rests) {
+        } else if (self.open.mayHide()) {
             if (self.panel) |p| {
                 if (p.isVisible()) p.hide();
                 self.hover_panel = false;
             }
         }
+    }
+
+    /// What holds the island open without a pointer: a run going, or
+    /// something waiting on the owner. Kept in sync each frame.
+    pub fn syncHeld(self: *State) void {
+        self.open.hold(self.screen == .run or self.runs.items.len > 0 or self.waiting() > 0);
     }
 
     pub fn save(self: *State) void {
@@ -272,6 +289,7 @@ pub const State = struct {
 
     pub fn click(self: *State, index: usize) void {
         if (index >= self.items.items.len) return;
+        self.open.interacted();
         self.shown = index;
         if (self.items.items[index].state == .waiting) {
             self.work(index);

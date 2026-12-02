@@ -9,6 +9,25 @@ const nanoui = @import("nanoui");
 const ui = nanoui.ui;
 const app_state = @import("app_state.zig");
 const settings_view = @import("settings_view.zig");
+const view = @import("view.zig");
+test {
+    _ = @import("island.zig");
+}
+
+/// A state with no windows, for drawing a view offscreen. `notch` picks the
+/// two geometries the island can take.
+fn viewState(gpa: std.mem.Allocator, mem: *nanoui.kv.Memory, notch: bool) app_state.State {
+    return .{
+        .gpa = gpa,
+        .io = std.testing.io,
+        .app = undefined,
+        .kv = mem.store(),
+        .geom = if (notch)
+            .{ .closed_w = 184, .row_h = 38, .open_h = 252, .x = 0, .y = 0, .panel_w = 460, .has_notch = true }
+        else
+            .{ .closed_w = 180, .row_h = 24, .open_h = 238, .x = 0, .y = 0, .panel_w = 460, .has_notch = false },
+    };
+}
 
 const notifications =
     \\[
@@ -286,8 +305,18 @@ test "the every-row buttons move the interval" {
     defer mem.deinit();
     var state: app_state.State = .{
         .gpa = gpa,
+        .io = std.testing.io,
         .app = undefined,
         .kv = mem.store(),
+        .geom = .{
+            .closed_w = 184,
+            .row_h = 38,
+            .open_h = 252,
+            .x = 0,
+            .y = 0,
+            .panel_w = 460,
+            .has_notch = true,
+        },
     };
     defer state.deinit();
     var t: ui.Tester = undefined;
@@ -299,4 +328,174 @@ test "the every-row buttons move the interval" {
     try std.testing.expectEqual(@as(u32, 120), state.settings.every);
     try t.clickText("−");
     try std.testing.expectEqual(@as(u32, 90), state.settings.every);
+}
+
+test "the expanded island draws on a notched screen" {
+    const gpa = std.testing.allocator;
+    var mem: nanoui.kv.Memory = .{ .gpa = gpa };
+    defer mem.deinit();
+    var state = viewState(gpa, &mem, true);
+    defer state.deinit();
+    state.open.state = .open;
+    var t: ui.Tester = undefined;
+    try t.init(gpa, .init(&state, view.view), .{ .width = 492, .height = 252 });
+    defer t.deinit();
+    // The spring needs a moment to grow the island before the rows draw.
+    t.advance(1.0);
+    // An empty inbox says so; the header and the gear are there.
+    try std.testing.expect(t.containsText("Nothing waiting"));
+}
+
+fn holeRadii(t: *ui.Tester) std.ArrayList(f32) {
+    var out: std.ArrayList(f32) = .empty;
+    for (t.ctx.nodes.items) |n| switch (n.content) {
+        .hole => |r| out.append(t.gpa, r) catch {},
+        else => {},
+    };
+    return out;
+}
+
+test "the ears fold into the body as the island opens" {
+    const gpa = std.testing.allocator;
+    var mem: nanoui.kv.Memory = .{ .gpa = gpa };
+    defer mem.deinit();
+
+    // Closed capsule: two concave ears at the notch's corner radius.
+    var closed = viewState(gpa, &mem, true);
+    defer closed.deinit();
+    var tc: ui.Tester = undefined;
+    try tc.init(gpa, .init(&closed, view.capsule), .{ .width = 216, .height = 38 });
+    defer tc.deinit();
+    var ears = holeRadii(&tc);
+    defer ears.deinit(gpa);
+    try std.testing.expectEqual(@as(usize, 2), ears.items.len);
+    for (ears.items) |r| try std.testing.expectApproxEqAbs(@as(f32, 16), r, 0.01);
+
+    // Fully open: the ears are gone, one continuous rounded silhouette.
+    var opened = viewState(gpa, &mem, true);
+    defer opened.deinit();
+    opened.open.state = .open;
+    var to: ui.Tester = undefined;
+    try to.init(gpa, .init(&opened, view.view), .{ .width = 492, .height = 252 });
+    defer to.deinit();
+    to.advance(2.0);
+    var none = holeRadii(&to);
+    defer none.deinit(gpa);
+    try std.testing.expectEqual(@as(usize, 0), none.items.len);
+}
+
+test "the closed bar draws on a screen without a notch" {
+    const gpa = std.testing.allocator;
+    var mem: nanoui.kv.Memory = .{ .gpa = gpa };
+    defer mem.deinit();
+    var state = viewState(gpa, &mem, false);
+    defer state.deinit();
+    var t: ui.Tester = undefined;
+    try t.init(gpa, .init(&state, view.capsule), .{});
+    defer t.deinit();
+    try std.testing.expect(t.findText("noop") != null);
+}
+
+// The window is as wide as what it paints: on a screen without a cutout
+// there are no wings, so the bar is the whole window and a pointer at
+// either edge still hovers it.
+test "the bar's hover reaches both edges of its window" {
+    const gpa = std.testing.allocator;
+    var mem: nanoui.kv.Memory = .{ .gpa = gpa };
+    defer mem.deinit();
+    var state = viewState(gpa, &mem, false);
+    defer state.deinit();
+    const w = state.geom.capsuleW();
+    try std.testing.expectEqual(@as(f32, 180), w);
+    var t: ui.Tester = undefined;
+    try t.init(gpa, .init(&state, view.capsule), .{ .width = w, .height = 24 });
+    defer t.deinit();
+    // Either edge, and the middle: all of it is the bar.
+    t.moveTo(0.5, 12);
+    try std.testing.expect(state.hover_capsule);
+    t.moveTo(w - 0.5, 12);
+    try std.testing.expect(state.hover_capsule);
+    t.moveTo(w / 2, 23.5);
+    try std.testing.expect(state.hover_capsule);
+    // Below the window there is nothing to hover.
+    t.moveTo(w / 2, 40);
+    try std.testing.expect(!state.hover_capsule);
+}
+
+// On a notched screen the wings are the island's own black, spread each
+// side of the capsule: a pointer on one hovers the island, and the
+// concave hole cut out of it does not take the pointer away.
+test "the notch capsule's wings hover with it" {
+    const gpa = std.testing.allocator;
+    var mem: nanoui.kv.Memory = .{ .gpa = gpa };
+    defer mem.deinit();
+    var state = viewState(gpa, &mem, true);
+    defer state.deinit();
+    const w = state.geom.capsuleW();
+    var t: ui.Tester = undefined;
+    try t.init(gpa, .init(&state, view.capsule), .{ .width = w, .height = 38 });
+    defer t.deinit();
+    // The capsule's middle.
+    t.moveTo(w / 2, 19);
+    try std.testing.expect(state.hover_capsule);
+    // The left wing, outside the capsule's own 184: black, so it hovers.
+    t.moveTo(6, 4);
+    try std.testing.expect(state.hover_capsule);
+    // The right wing.
+    t.moveTo(w - 6, 4);
+    try std.testing.expect(state.hover_capsule);
+    // Past the wing: the screen, not the island.
+    t.moveTo(w / 2, 60);
+    try std.testing.expect(!state.hover_capsule);
+}
+
+// The island follows the pointer without nanoui marking a box hot, so the
+// view must ask for every move to draw a frame: otherwise hovering it
+// opens nothing, and leaving it folds nothing.
+test "hovering the island opens it, and it asks for the pointer's moves" {
+    const gpa = std.testing.allocator;
+    var mem: nanoui.kv.Memory = .{ .gpa = gpa };
+    defer mem.deinit();
+    var state = viewState(gpa, &mem, false);
+    defer state.deinit();
+    const w = state.geom.capsuleW();
+    var t: ui.Tester = undefined;
+    try t.init(gpa, .init(&state, view.capsule), .{ .width = w, .height = 24 });
+    defer t.deinit();
+    // Nothing under the pointer: closed.
+    t.moveTo(w / 2, 40);
+    try std.testing.expect(!state.open.expanded());
+    // Onto the bar: the intent opens, and the view wants the moves.
+    t.moveTo(w / 2, 12);
+    try std.testing.expect(state.hover_capsule);
+    try std.testing.expect(state.open.expanded());
+    try std.testing.expect(t.ctx.wants_moves);
+}
+
+// Leaving the island starts the grace period, then it folds: the panel
+// window may leave the screen only once the springs rest closed.
+test "leaving the island folds it after the grace period" {
+    const gpa = std.testing.allocator;
+    var mem: nanoui.kv.Memory = .{ .gpa = gpa };
+    defer mem.deinit();
+    var state = viewState(gpa, &mem, false);
+    defer state.deinit();
+    const w = state.geom.capsuleW();
+    var t: ui.Tester = undefined;
+    try t.init(gpa, .init(&state, view.capsule), .{ .width = w, .height = 24 });
+    defer t.deinit();
+    t.moveTo(w / 2, 12);
+    try std.testing.expect(state.open.expanded());
+    // The pointer leaves the window entirely (what `mouseExited` reports).
+    t.moveTo(w / 2, 40);
+    try std.testing.expect(!state.hover_capsule);
+    // The grace period is 600ms; the intent is still open just before it.
+    state.open.due = state.nowMs() + 1;
+    _ = state.open.tick(state.nowMs());
+    try std.testing.expect(state.open.expanded());
+    _ = state.open.tick(state.nowMs() + 2);
+    try std.testing.expectEqual(@import("island.zig").Open.State.closing, state.open.state);
+    // The springs rest: closed, and the panel may go.
+    state.open.settled();
+    try std.testing.expect(state.open.mayHide());
 }
