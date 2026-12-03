@@ -26,7 +26,9 @@ const gpu_side = @import("surface_gpu.zig");
 const ime = @import("ime.zig");
 const keys = @import("surface_win_keys.zig");
 const mouse = @import("surface_win_mouse.zig");
+const pen_side = @import("surface_win_pen.zig");
 const pace_side = @import("surface_pace.zig");
+const display = @import("surface_display.zig");
 const vblank = @import("vblank.zig");
 const frame_log = @import("../ui/frame_log.zig");
 
@@ -35,6 +37,9 @@ pub const WM_FRAME = w.WM_APP + 1;
 const tick_timer = pace_side.tick_timer;
 /// A frame asked for later (`frameIn`).
 const later_timer: usize = 2;
+
+/// Called when the display under a window changes (`Surface.on_display_change`).
+pub const DisplayChange = struct { ctx: ?*anyopaque, func: *const fn (ctx: ?*anyopaque, s: *Surface) void };
 
 pub const Surface = struct {
     gpa: std.mem.Allocator,
@@ -127,18 +132,34 @@ pub const Surface = struct {
     /// native views moved; here they move with the window's next paint.
     after_frame_ctx: ?*anyopaque = null,
     after_frame: ?*const fn (ctx: ?*anyopaque, s: *Surface) bool = null,
+    /// What the app asked the window to show (`setColour`), the display
+    /// under it as last read, the monitor it was on, and who is told when
+    /// that changes (`surface_display.zig`).
+    colour: gpu.SurfaceColour = .sdr_srgb,
+    /// Reconcile the swap chain with `colour` on the next GPU paint (cleared
+    /// once tried, so an SDR monitor does not retry `setExtended` every frame).
+    colour_dirty: bool = false,
+    display_info: gpu.DisplayInfo = .{},
+    monitor: ?*anyopaque = null,
+    on_display_change: ?DisplayChange = null,
+
+    pub const setColour = display.setColour;
+    pub const displayInfo = display.displayInfo;
 
     pub fn create(window: *Window, view: ui.View, theme_override: ?Theme) !*Surface {
         const gpa = window.app.gpa;
         const self = try gpa.create(Surface);
         self.* = .{ .gpa = gpa, .window = window, .text = .init(gpa), .ctx = undefined, .view = view, .theme_override = theme_override, .start_time = clock.now() };
         if (window.app.gui and !window.app.flags.hidden) self.text.enablePersistence(window.app.options.name);
+        // Text defaults to 2x, but the DPI update skips setScale at 96 DPI
+        // because the surface is already at 1x.
+        self.text.setScale(self.scale);
         self.ctx = .init(gpa, &self.text);
         self.ctx.input.window_active = window.isFocused();
         // WM_KEYUP and WM_SYSKEYUP reach the view (surface_win_keys.zig).
         self.ctx.key_up_supported = true;
         // No theme background under a transparent window's view.
-        self.ctx.transparent_root = window.transparent;
+        self.ctx.transparent_root = window.transparent or window.composition;
         // Diagnostics, off unless asked for: which presenter draws the frame,
         // how many threads draw it, and F12 dumping the canvas.
         self.no_d3d = envFlag("NANOUI_NO_D3D");
@@ -228,6 +249,19 @@ pub const Surface = struct {
     pub fn buildFrame(self: *Surface) void {
         if (self.size.w <= 0 or self.size.h <= 0) return;
         const c = &self.ctx;
+        // A backdrop's tint can change between frames (a slider), and it is
+        // the view's own background alpha, not the DWM's: read it per frame.
+        //
+        // Only a composition window can have its root vanish into the DWM's
+        // layer at all. Any other window paints the theme's background, so
+        // `transparent_root` false is what makes `root_alpha` moot — and both
+        // are set here, together, so they cannot drift.
+        c.transparent_root = self.window.transparent or self.window.composition;
+        // The tint is the view's own layer over the DWM's material, so it only
+        // means anything while a material is on: no material, no tint, at any
+        // value. `clearColour` owns the window's own `opacity`; the two never
+        // both apply, which is what keeps one from multiplying the other.
+        c.root_alpha = if (self.window.backdrop.isMaterial()) self.window.backdrop_tint.opacity else 0;
         const now = clock.now();
         const raw_dt: f32 = if (self.last_frame_time > 0) @floatCast(@min(now - self.last_frame_time, 1.0)) else 1.0 / 60.0;
         const dt: f32 = if (self.last_frame_time > 0) @floatCast(@min(now - self.last_frame_time, 0.1)) else 1.0 / 60.0;
@@ -236,6 +270,8 @@ pub const Surface = struct {
         // view that picks a theme has the frame rebuilt with it in this same
         // frame, so a change shows at once and the first frame is right too.
         var drawn_theme = self.theme();
+        c.display_info = self.display_info;
+        c.surface_colour = display.shownColour(self);
         var r = frame_mod.run(c, self.view, &self.text, &self.instances, self.size, self.scale, drawn_theme, dt, now - self.start_time);
         if (!sameChoice(self.theme_chosen, c.theme_chosen)) {
             self.theme_chosen = c.theme_chosen;
@@ -344,7 +380,7 @@ pub const Surface = struct {
             w.WM_SHOWWINDOW => if (wp != 0) self.requestFrame(),
             w.WM_DISPLAYCHANGE => {
                 pace_side.updateOutput(self);
-                self.requestFrame();
+                display.displayChanged(self, h, false);
             },
             w.WM_SETTINGCHANGE => {
                 // The system's appearance may have changed under
@@ -370,6 +406,7 @@ pub const Surface = struct {
                 // One left at the old monitor's would never be painted again,
                 // and a move is not always a resize: read it here too.
                 pace_side.updateOutput(self);
+                display.displayChanged(self, h, true);
                 if (w.IsIconic(h) == 0 and self.updateSize(h)) {
                     self.size_dirty = true;
                     _ = w.InvalidateRect(h, null, 0);
@@ -387,6 +424,18 @@ pub const Surface = struct {
                 // for it, leaving the window showing that until a resize sized
                 // it back. The size it had stands, and the restore's WM_SIZE
                 // (or the paint's own read) picks up the real one again.
+                // A size arriving during the modal loop is a resize, not the
+                // move that opened it: the presenter defers its swap chain to
+                // the loop's end and drops vsync for the duration.
+                //
+                // `dragging` is the whole condition, and it has to be: the
+                // modal loop is the only thing that ends a resize, and a
+                // `WM_SIZE` from anywhere else — a maximise, a `SetWindowPos`,
+                // a restore — never enters one. Setting the flag outside the
+                // loop left it raised for good, which deferred `ResizeBuffers`
+                // forever and kept vsync off: the stretched last frame is the
+                // trail that followed the window.
+                if (self.presenter) |*p| p.resizing = d3d.deferResize(self.dragging);
                 if (w.IsIconic(h) == 0) _ = self.updateSize(h);
                 self.trace("WM_SIZE wp={d}: {d:.0}x{d:.0} at {d:.2}", .{ wp, self.size.w, self.size.h, self.scale });
                 if (self.last_frame_time == 0) {
@@ -395,7 +444,13 @@ pub const Surface = struct {
                 } else {
                     self.size_dirty = true;
                     // A transparent window gets no WM_PAINT to build it in.
-                    if (self.window.transparent) self.requestFrame() else if (self.hwnd()) |hh| _ = w.InvalidateRect(hh, null, 0);
+                    // A window with no redirection surface gets no `WM_PAINT`
+                    // worth having: `InvalidateRect` marks a surface that is not
+                    // there, so the frame would never be drawn. It is the
+                    // window's way of presenting that decides this, not the
+                    // material — a composition window without one still has
+                    // nowhere for GDI to put a frame.
+                    if (self.window.transparent or self.window.composition) self.requestFrame() else if (self.hwnd()) |hh| _ = w.InvalidateRect(hh, null, 0);
                 }
             },
             // A drag resize begins and ends: between them frames present at
@@ -406,11 +461,11 @@ pub const Surface = struct {
                 // begin before the first frame made one.
                 const begin = msg == w.WM_ENTERSIZEMOVE;
                 self.dragging = begin;
-                if (self.presenter) |*p| {
-                    p.resizing = begin;
-                    // The size the drag ended on, in one ResizeBuffers.
-                    if (!begin) p.endResize();
-                }
+                // `WM_ENTERSIZEMOVE` covers a move as well as a resize, and
+                // only a resize should turn vsync off and defer the swap
+                // chain: a move reshapes nothing. `WM_SIZE` is what tells the
+                // two apart, so it is there that the presenter is told.
+                if (self.presenter) |*p| if (!begin) p.endResize();
                 if (!begin) self.requestFrame();
             },
             w.WM_TIMER => if (wp == later_timer) {
@@ -429,7 +484,10 @@ pub const Surface = struct {
                 self.setCursor();
                 return 1;
             },
+            // A pen's pressure and tilt, before the mouse message it becomes.
+            pen_side.WM_POINTERUPDATE, pen_side.WM_POINTERDOWN, pen_side.WM_POINTERUP, pen_side.WM_POINTERENTER, pen_side.WM_POINTERLEAVE => return pen_side.pointerMessage(self, msg, wp),
             w.WM_MOUSEMOVE => {
+                pen_side.mouseMessage(self);
                 if (!self.tracking) {
                     var t: w.TRACKMOUSEEVENT = .{ .dwFlags = 2, .hwndTrack = h };
                     _ = w.TrackMouseEvent(&t);
@@ -456,7 +514,11 @@ pub const Surface = struct {
                 }
             },
             // The buttons, and the capture lost mid-press: `surface_win_mouse.zig`.
-            w.WM_LBUTTONDOWN, w.WM_LBUTTONDBLCLK, w.WM_LBUTTONUP, w.WM_MBUTTONDOWN, w.WM_MBUTTONDBLCLK, w.WM_MBUTTONUP, w.WM_CAPTURECHANGED => return mouse.message(self, h, msg, wp, lp),
+            w.WM_LBUTTONDOWN, w.WM_LBUTTONDBLCLK, w.WM_LBUTTONUP, w.WM_RBUTTONDOWN, w.WM_RBUTTONDBLCLK, w.WM_RBUTTONUP, w.WM_MBUTTONDOWN, w.WM_MBUTTONDBLCLK, w.WM_MBUTTONUP => {
+                pen_side.mouseMessage(self);
+                return mouse.message(self, h, msg, wp, lp);
+            },
+            w.WM_CAPTURECHANGED => return mouse.message(self, h, msg, wp, lp),
             w.WM_MOUSEWHEEL => {
                 var p: w.POINT = .{ .x = @as(i16, @truncate(lp)), .y = @as(i16, @truncate(lp >> 16)) };
                 _ = w.ScreenToClient(h, &p);

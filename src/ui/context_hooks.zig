@@ -235,7 +235,7 @@ pub fn forgetStale(c: *Context) void {
         }
     }
     for (stale[0..n]) |k| _ = c.anims.remove(k);
-    c.motion_store.forget(c.frame, 120);
+    c.motion_store.forget(c.gpa, c.frame, 120);
     n = 0;
     var mit = c.memory.iterator();
     while (mit.next()) |e| {
@@ -292,7 +292,8 @@ pub fn interactImpl(c: *Context, index: u32, opts: InteractOptions) ctx_mod.Inte
     // VoiceOver's activation: a click on this box, not on what is under the pointer.
     const a11y_press = id != 0 and c.input.a11y_press == id;
     if (a11y_press and opts.focusable) c.focus = id;
-    const clicked = (released and c.input.button == .left and !(ctrl_secondary and c.input.ctrl)) or a11y_press or key_press;
+    const pointer_click = released and c.input.button == .left and !(ctrl_secondary and c.input.ctrl);
+    const clicked = pointer_click or a11y_press or key_press;
     if (top and c.hand_cursor) c.cursor_hand = true;
     return .{
         .id = id,
@@ -300,7 +301,7 @@ pub fn interactImpl(c: *Context, index: u32, opts: InteractOptions) ctx_mod.Inte
         .hovered = hovered,
         .pressed = c.active == id and c.input.down and c.input.button == .left and !(ctrl_secondary and c.input.ctrl),
         .clicked = clicked,
-        .double_clicked = clicked and c.input.click_count >= 2,
+        .double_clicked = pointer_click and c.input.click_count >= 2,
         .right_pressed = right_press,
         .right_clicked = right_press,
         .middle_clicked = released and c.input.button == .middle,
@@ -386,9 +387,48 @@ pub fn animateImpl(c: *Context, id: u64, salt: u32, target: f32, speed: f32) f32
     return a.value;
 }
 
+/// The id the next child of the open box will get.
+pub fn peekId(c: *Context, key: ?[]const u8) u64 {
+    const saved = c.next_key;
+    const saved_int = c.next_key_int;
+    defer {
+        c.next_key = saved;
+        c.next_key_int = saved_int;
+    }
+    return c.childId(key);
+}
+
 /// Asks the window to close once this frame is done, which is the only safe
 /// time to: closing during it frees the Context the view is building in.
 pub fn requestClose(c: *Context) void {
     c.close_request = true;
     c.changed = true;
+}
+
+/// Asks for another frame as soon as the display can show it: for views that
+/// animate from `time` every frame.
+pub fn animationFrame(c: *Context) void {
+    c.animating = true;
+}
+
+/// This frame only slid a clip (a sidebar seam). The next display-link tick
+/// may translate the last scene by `dx` instead of rebuilding.
+pub fn clipShift(c: *Context, slot: f32, dx: f32) void {
+    c.retain.clip_shift = true;
+    c.retain.clip_slot = slot;
+    c.retain.clip_dx = dx;
+    c.animating = true;
+}
+
+/// From any thread (a decoder's, a worker's): a frame is wanted, drawn at the
+/// display's next refresh. Lock-free; many asks before it runs are one frame.
+/// Not after the window has closed.
+pub fn requestFrameFromAnyThread(c: *const Context) void {
+    if (c.waker) |w| w.wake(w.ctx);
+}
+
+/// Asks for another frame within `seconds`: for what changes now and then (a
+/// spinner's step, a clock's second), without drawing every refresh between.
+pub fn frameIn(c: *Context, seconds: f32) void {
+    c.frame_in = if (c.frame_in) |f| @min(f, seconds) else seconds;
 }

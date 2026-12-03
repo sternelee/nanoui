@@ -4,8 +4,9 @@ const std = @import("std");
 pub const ios = @import("tools/ios/bundle.zig");
 /// Android APKs, likewise: `@import("nanoui").android.apk(b, lib, .{ .name = "Notes", .id = "com.example.notes" })`.
 pub const android = @import("tools/android/apk.zig");
+pub const web = @import("tools/web/build.zig");
 
-const examples = [_][]const u8{ "hello", "counter", "gallery", "ruler", "duo", "board", "basics", "map", "turn", "access", "todo", "sgbus", "browser", "drop", "scenes", "notch" };
+const examples = [_][]const u8{ "hello", "counter", "gallery", "ruler", "duo", "board", "basics", "map", "turn", "access", "todo", "sgbus", "browser", "drop", "scenes", "notch", "page-auth", "page-drop", "menu", "collection-picker" };
 const frameworks = [_][]const u8{ "AppKit", "WebKit", "Metal", "QuartzCore", "CoreText", "CoreGraphics", "CoreFoundation", "Foundation", "ImageIO", "UniformTypeIdentifiers", "CoreVideo" };
 const ios_frameworks = [_][]const u8{ "UIKit", "CoreLocation", "MapKit", "Metal", "QuartzCore", "CoreText", "CoreGraphics", "CoreFoundation", "Foundation", "ImageIO", "UniformTypeIdentifiers", "CoreVideo" };
 
@@ -24,15 +25,21 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "in_rt", false);
     // The one place the version is kept: build.zig.zon (tools/version.sh).
     options.addOption([]const u8, "version", @import("build.zig.zon").version);
+    // An app's tests lend every Tester one renderer and text system (`ui.TesterShared`).
+    options.addOption(bool, "tester_shares_caches", b.option(bool, "tester-shares-caches", "Lend every Tester in a test binary one renderer and text system, kept warm (tests only)") orelse false);
 
+    const os = target.result.os.tag;
     const nanoui = b.addModule("nanoui", .{
         .root_source_file = b.path("src/nanoui.zig"),
         .target = target,
         .optimize = optimize,
+        .single_threaded = if (os == .wasi) true else null,
         .link_libc = true,
     });
     nanoui.addOptions("build_options", options);
-    const os = target.result.os.tag;
+    addWebCheck(b);
+    addWebParity(b);
+    addWebDemo(b);
     if (os == .macos) {
         const rt_options = b.addOptions();
         rt_options.addOption(bool, "portable", portable);
@@ -121,7 +128,7 @@ pub fn build(b: *std.Build) void {
     }
     // Elsewhere GTK is loaded when the app starts (dlopen): nothing to link.
     // HTTP there is http-zig's (nanoui.http), fetched only for those targets.
-    if (os != .macos and os != .ios) {
+    if (os != .macos and os != .ios and os != .wasi) {
         if (b.lazyDependency("http_zig", .{ .target = target, .optimize = optimize })) |d| nanoui.addImport("http_zig", d.module("http_zig"));
     }
 
@@ -144,7 +151,7 @@ pub fn build(b: *std.Build) void {
         // Pages (the hello and browser examples) need a webview: WKWebView on
         // macOS and iOS, WebView2 on Windows, WebKitGTK on Linux.
         const has_pages = os == .macos or os == .ios or os == .windows or (os == .linux and !target.result.abi.isAndroid());
-        if (!has_pages and (std.mem.eql(u8, name, "hello") or std.mem.eql(u8, name, "browser"))) continue;
+        if (!has_pages and (std.mem.eql(u8, name, "hello") or std.mem.eql(u8, name, "browser") or std.mem.eql(u8, name, "page-auth") or std.mem.eql(u8, name, "page-drop"))) continue;
         // The notch example is the Mac's: an island over the menu bar.
         if (os != .macos and std.mem.eql(u8, name, "notch")) continue;
         if (os == .ios) {
@@ -167,6 +174,8 @@ pub fn build(b: *std.Build) void {
         b.installArtifact(exe);
         if (std.mem.eql(u8, name, "ruler"))
             b.step("ruler", "Build the native ruler example").dependOn(&b.addInstallArtifact(exe, .{}).step);
+        if (std.mem.eql(u8, name, "counter"))
+            b.step("counter", "Build the native counter example").dependOn(&b.addInstallArtifact(exe, .{}).step);
         const run = b.addRunArtifact(exe);
         run.addPassthruArgs();
         b.step(b.fmt("run-{s}", .{name}), b.fmt("Run the {s} example", .{name})).dependOn(&run.step);
@@ -218,6 +227,25 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{.{ .name = "nanoui", .module = nanoui }},
     }) })).step);
+    // The collection picker's search, keyboard choice and focus return.
+    if (!target.result.abi.isAndroid()) test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("examples/collection-picker/main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "nanoui", .module = nanoui }},
+    }) })).step);
+    // The gallery's pages, command palette, dock studio, and phone layout.
+    if (!target.result.abi.isAndroid()) {
+        const gallery_tests = b.addTest(.{ .root_module = b.createModule(.{
+            .root_source_file = b.path("examples/gallery/tests.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "nanoui", .module = nanoui }},
+        }), .filters = filters });
+        const run_gallery_tests = b.addRunArtifact(gallery_tests);
+        test_step.dependOn(&run_gallery_tests.step);
+        b.step("test-gallery", "Run the offscreen Gallery tests").dependOn(&run_gallery_tests.step);
+    }
     // The SG bus example's planner, on its real stop lists (prints what it plans).
     const sg_tests = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("examples/sgbus/tests.zig"),
@@ -317,6 +345,18 @@ fn addIosExample(b: *std.Build, name: []const u8, target: std.Build.ResolvedTarg
         check.addFileArg(b.path("tools/ios/check-bundle.sh"));
         check.addDirectoryArg(full);
         b.step("test-bundle", "Check an iOS bundle with every option (-Dtarget=aarch64-ios-simulator)").dependOn(&check.step);
+
+        const symbols = b.step("test-ios-symbols", "Check the iOS executable and its dSYM in a release build");
+        if (optimize == .debug) {
+            symbols.dependOn(&b.addFail("test-ios-symbols requires a release optimize mode").step);
+        } else {
+            const with_symbols = ios.appWithSymbols(b, exe, opts);
+            const verify = b.addSystemCommand(&.{"sh"});
+            verify.addFileArg(b.path("tools/ios/check-symbols.sh"));
+            verify.addFileArg(with_symbols.bundle.path(b, name));
+            verify.addDirectoryArg(with_symbols.dsym.?);
+            symbols.dependOn(&verify.step);
+        }
     }
 }
 
@@ -334,7 +374,10 @@ fn addAndroidExample(b: *std.Build, name: []const u8, target: std.Build.Resolved
         .nanoui = nanoui,
     });
     const title = b.fmt("{c}{s}", .{ std.ascii.toUpper(name[0]), name[1..] });
-    const opts: android.Options = .{ .name = title, .id = b.fmt("dev.nanoui.{s}", .{name}) };
+    // Android package names allow letters, digits and underscores per segment.
+    const id = b.allocator.dupe(u8, name) catch @panic("OOM");
+    std.mem.replaceScalar(u8, id, '-', '_');
+    const opts: android.Options = .{ .name = title, .id = b.fmt("dev.nanoui.{s}", .{id}) };
     const apk = android.apk(b, lib, opts);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(apk, .prefix, b.fmt("android/{s}.apk", .{title})).step);
     const run = android.runOnDevice(b, apk, opts, b.path("."));
@@ -411,4 +454,112 @@ fn hasLoader(b: *std.Build, dir: []const u8) bool {
     defer d.close(b.graph.io);
     _ = d.statFile(b.graph.io, "WebView2Loader.dll", .{}) catch return false;
     return true;
+}
+
+fn addWebCheck(b: *std.Build) void {
+    const step = b.step("web-check", "Compile the single-threaded wasm32-wasi UI probe (Debug and ReleaseSmall)");
+    const target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .wasi });
+    const options = b.addOptions();
+    options.addOption(bool, "portable", true);
+    options.addOption(bool, "in_rt", false);
+    options.addOption([]const u8, "version", @import("build.zig.zon").version);
+    var previous: ?*std.Build.Step = null;
+    for ([_]std.builtin.OptimizeMode{ .Debug, .ReleaseSmall }) |mode| {
+        const core = b.createModule(.{
+            .root_source_file = b.path("src/nanoui.zig"),
+            .target = target,
+            .optimize = mode,
+            .single_threaded = true,
+            .link_libc = true,
+        });
+        core.addOptions("build_options", options);
+        const probe = b.addExecutable(.{
+            .name = b.fmt("nanoui-web-check-{s}", .{@tagName(mode)}),
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("tools/web/check.zig"),
+                .target = target,
+                .optimize = mode,
+                .single_threaded = true,
+                .imports = &.{.{ .name = "nanoui", .module = core }},
+            }),
+        });
+        probe.entry = .disabled;
+        probe.rdynamic = true;
+        probe.wasi_exec_model = .reactor;
+        if (previous) |prev| probe.step.dependOn(prev);
+        previous = &probe.step;
+        step.dependOn(&b.addInstallArtifact(probe, .{ .dest_dir = .{ .override = .{ .custom = "web" } } }).step);
+        const demo_root = b.createModule(.{
+            .root_source_file = b.path("examples/counter/main.zig"),
+            .target = target,
+            .optimize = mode,
+            .single_threaded = true,
+            .imports = &.{.{ .name = "nanoui", .module = core }},
+        });
+        const demo = b.addExecutable(.{ .name = b.fmt("counter-check-{s}", .{@tagName(mode)}), .root_module = demo_root });
+        demo.rdynamic = true;
+        demo.step.dependOn(&probe.step);
+        previous = &demo.step;
+        step.dependOn(&demo.step);
+        const parity_root = b.createModule(.{ .root_source_file = b.path("src/web_parity.zig"), .target = target, .optimize = mode, .single_threaded = true, .link_libc = true });
+        parity_root.addOptions("build_options", options);
+        const parity = b.addExecutable(.{ .name = b.fmt("parity-check-{s}", .{@tagName(mode)}), .root_module = parity_root });
+        parity.entry = .disabled;
+        parity.rdynamic = true;
+        parity.wasi_exec_model = .reactor;
+        parity.step.dependOn(&demo.step);
+        previous = &parity.step;
+        step.dependOn(&parity.step);
+    }
+}
+
+fn addWebParity(b: *std.Build) void {
+    const step = b.step("web-parity", "Build the browser WebGPU/CPU parity reactor and JavaScript host");
+    const target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .wasi });
+    const root = b.createModule(.{
+        .root_source_file = b.path("src/web_parity.zig"),
+        .target = target,
+        .optimize = .ReleaseSmall,
+        .single_threaded = true,
+        .link_libc = true,
+    });
+    const options = b.addOptions();
+    options.addOption(bool, "portable", true);
+    options.addOption(bool, "in_rt", false);
+    options.addOption([]const u8, "version", @import("build.zig.zon").version);
+    root.addOptions("build_options", options);
+    step.dependOn(&b.addInstallFile(b.path("tools/web/fixtures.js"), "web/fixtures.js").step);
+    step.dependOn(&b.addInstallFile(b.path("tools/web/codecs.js"), "web/codecs.js").step);
+    const exe = b.addExecutable(.{ .name = "nanoui-web-parity", .root_module = root });
+    exe.entry = .disabled;
+    exe.rdynamic = true;
+    exe.wasi_exec_model = .reactor;
+    step.dependOn(&b.addInstallArtifact(exe, .{ .dest_dir = .{ .override = .{ .custom = "web" } } }).step);
+    for ([_][]const u8{ "gpu.js", "gpu_timing.js", "external.js", "wasi.js", "nanoui.js", "host.js", "input.js", "semantics.js", "files.js" }) |file| {
+        step.dependOn(&b.addInstallFile(b.path(b.fmt("src/web/{s}", .{file})), b.fmt("web/{s}", .{file})).step);
+    }
+}
+
+fn addWebDemo(b: *std.Build) void {
+    const step = b.step("web-demo", "Build the counter canvas demo");
+    const target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .wasi });
+    const core = b.createModule(.{ .root_source_file = b.path("src/nanoui.zig"), .target = target, .optimize = .ReleaseSmall, .single_threaded = true, .link_libc = true });
+    const options = b.addOptions();
+    options.addOption(bool, "portable", true);
+    options.addOption(bool, "in_rt", false);
+    options.addOption([]const u8, "version", @import("build.zig.zon").version);
+    core.addOptions("build_options", options);
+    for ([_][]const u8{ "counter", "gallery", "collection-picker" }) |name| {
+        const root = b.createModule(.{ .root_source_file = b.path(b.fmt("examples/{s}/main.zig", .{name})), .target = target, .optimize = .ReleaseSmall, .single_threaded = true, .imports = &.{.{ .name = "nanoui", .module = core }} });
+        const exe = b.addExecutable(.{ .name = name, .root_module = root });
+        step.dependOn(web.install(b, exe, b.path(".")));
+    }
+    const appearance = b.addExecutable(.{
+        .name = "appearance-probe",
+        .root_module = b.createModule(.{ .root_source_file = b.path("tools/web/appearance_probe.zig"), .target = target, .optimize = .ReleaseSmall, .single_threaded = true, .imports = &.{.{ .name = "nanoui", .module = core }} }),
+    });
+    step.dependOn(web.install(b, appearance, b.path(".")));
+    for ([_][]const u8{ "gpu.js", "gpu_timing.js", "external.js", "wasi.js", "nanoui.js", "host.js", "index.html", "worker.js" }) |file| {
+        step.dependOn(&b.addInstallFile(b.path(b.fmt("src/web/{s}", .{file})), b.fmt("web/{s}", .{file})).step);
+    }
 }

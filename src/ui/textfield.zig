@@ -20,9 +20,9 @@ const EditState = ctx_mod.EditState;
 /// as long as they grow: `deinit` frees them.
 pub const TextBuffer = struct {
     buf: std.ArrayList(u8) = .empty,
-    /// Where the caret goes in the next frame, after the app set the text.
+    /// UTF-8 byte offset for the next frame, clamped to a scalar boundary.
     want_caret: ?usize = null,
-    /// The selection (anchor, caret) the next frame applies, as `want_caret`.
+    /// The next selection (anchor, caret), both byte offsets as in `want_caret`.
     want_selection: ?[2]usize = null,
     /// The box id this buffer was last built under, so focus, caret and undo
     /// survive when a parent container is added or removed around the field.
@@ -79,16 +79,16 @@ pub const TextBuffer = struct {
     }
 };
 
+const graphemeRange = @import("text_selection.zig").graphemeRange;
+const backspaceStart = @import("text_selection.zig").backspaceStart;
+
 pub fn prevBoundary(s: []const u8, i: usize) usize {
-    if (i == 0) return 0;
-    var j = i - 1;
-    while (j > 0 and (s[j] & 0xc0) == 0x80) j -= 1;
-    return j;
+    const at = @min(s.len, i);
+    return if (at == 0) 0 else graphemeRange(s, at - 1)[0];
 }
 
 pub fn nextBoundary(s: []const u8, i: usize) usize {
-    if (i >= s.len) return s.len;
-    return @min(s.len, i + utf8.seqLen(s[i]));
+    return graphemeRange(s, i)[1];
 }
 
 const textedit = @import("textedit.zig");
@@ -209,20 +209,21 @@ pub fn apply(buffer: *TextBuffer, e: *EditState, op: ctx_mod.TextOp, opts: Optio
             const range = e.marked orelse .{ lo, hi };
             const n = buffer.replace(range[0], range[1], m.text);
             e.marked = if (n == 0) null else .{ range[0], range[0] + n };
+            const marked = buffer.text()[range[0]..][0..n];
             // An empty selection is an insertion point, not a place to park
             // the caret before what was just composed: it goes after the
             // marked text, as every editor on the platform shows it. IMEs
             // like the Chinese ones pass selectedRange {0, 0} for plain
             // punctuation ("/"), which must not snap the caret to the front.
             const end = range[0] + n;
-            e.caret = if (m.sel_len == 0) end else range[0] + @min(m.sel_start + m.sel_len, n);
-            e.anchor = if (m.sel_len == 0) e.caret else range[0] + @min(m.sel_start, n);
+            e.caret = if (m.sel_len == 0) end else range[0] + utf8.floorBoundary(marked, m.sel_start +| m.sel_len);
+            e.anchor = if (m.sel_len == 0) e.caret else range[0] + utf8.floorBoundary(marked, m.sel_start);
             result.changed = true;
         },
         .unmark => e.marked = null,
         .select => |r| {
-            e.anchor = @min(r.anchor, s.len);
-            e.caret = @min(r.caret, s.len);
+            e.anchor = utf8.floorBoundary(s, r.anchor);
+            e.caret = utf8.floorBoundary(s, r.caret);
             e.marked = null;
         },
         .command => |cmd| {
@@ -240,8 +241,8 @@ pub fn apply(buffer: *TextBuffer, e: *EditState, op: ctx_mod.TextOp, opts: Optio
                     } else if (e.caret > 0) {
                         const from = switch (cmd) {
                             .delete_word_backward => prevWord(s, e.caret),
-                            .delete_to_line_start => if (line_start == e.caret and e.caret > 0) e.caret - 1 else line_start,
-                            else => prevBoundary(s, e.caret),
+                            .delete_to_line_start => if (line_start == e.caret) e.caret - 1 else line_start,
+                            else => backspaceStart(s, e.caret),
                         };
                         buffer.remove(from, e.caret);
                         collapse(e, from);
@@ -263,7 +264,9 @@ pub fn apply(buffer: *TextBuffer, e: *EditState, op: ctx_mod.TextOp, opts: Optio
                         buffer.remove(lo, hi);
                         collapse(e, lo);
                     } else if (e.caret < s.len) {
-                        buffer.remove(e.caret, nextBoundary(s, e.caret));
+                        // From the caret to the end of its cluster.
+                        buffer.remove(e.caret, graphemeRange(s, e.caret)[1]);
+                        collapse(e, e.caret);
                     } else return;
                     result.changed = true;
                 },
@@ -334,7 +337,10 @@ pub fn textField(c: *Context, buffer: *TextBuffer, opts: Options) Result {
     defer c.end();
     rehome(c, buffer, c.node(i).id);
     var it = c.interact(i, .{ .focusable = true, .text = true });
-    c.addA11y(i, .text_field, opts.placeholder, buffer.text(), it.focused, true);
+    // A password is drawn as bullets; a screen reader isn't told it either.
+    const a11y_index = c.a11y_items.items.len;
+    c.addA11y(i, .text_field, opts.placeholder, if (opts.password) "" else buffer.text(), it.focused, true);
+    if (c.a11y_items.items.len > a11y_index) c.a11y_items.items[a11y_index].password = opts.password;
     if (buffer.want_focus) {
         buffer.want_focus = false;
         c.focus = it.id;

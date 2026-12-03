@@ -242,8 +242,13 @@ pub const Glass = struct {
     style: Kind = .regular,
     /// Colors the glass toward this, by its alpha: a prominent button's.
     tint: Color = .transparent,
-    /// `frost`: how far it blurs, in points.
+    /// `frost` or `sidebar`: maximum blur, in points.
     blur: f32 = 8,
+    /// `sidebar`: distance from the top/bottom over which blur increases
+    /// from 35% to its maximum. Zero gives a uniform blur.
+    edge_blur: f32 = 64,
+    /// `sidebar`: strength (0–1) of the right-hand content's reflection.
+    reflection: f32 = 0.16,
 
     pub const Kind = enum {
         /// Frosts and lightens (darkens, in dark mode) what shows through,
@@ -254,6 +259,10 @@ pub const Glass = struct {
         /// Only blurs it by `blur`: no rim, no lens, no tone (a web page's
         /// `backdrop-filter`).
         frost,
+        /// A toned sidebar with progressive top/bottom blur, no lens or
+        /// rim, and a reflection across its right edge. Paint the content
+        /// first, extending it beneath the sidebar for live translucency.
+        sidebar,
     };
 };
 
@@ -335,6 +344,11 @@ pub const Style = struct {
     /// and not clipped by its parents: menus, popovers, dialogs, tooltips.
     /// Its clicks come first too. 0 is the page.
     layer: u8 = 0,
+    /// Blocks pointer clicks, hover, scrollbar grabs and scroll/wheel events
+    /// from passing through to boxes behind this one (for overlays, panels and
+    /// backdrops), without making the box clickable, showing a hand cursor or
+    /// exposing it as an accessibility button.
+    occlude: bool = false,
     /// Children are clipped to the box.
     clip: bool = false,
     /// Which corners `radius` rounds when it clips its children (1 top left,
@@ -383,6 +397,12 @@ pub const Style = struct {
     /// The indicator shows only while the box scrolls and a moment after,
     /// as macOS's overlay scrollers.
     scroll_bar_fades: bool = false,
+    /// When positive, the vertical scrollbar hides after this many idle seconds
+    /// following a scroll or thumb drag (independent of stationary hover).
+    scroll_bar_idle: f32 = 0,
+    /// Points of composited alpha ramp at hidden top/bottom edges of a
+    /// scrolling viewport (`scroll`).
+    scroll_edge_fade: f32 = 0,
     /// A box whose place down its parent changes from one layout to the
     /// next (a row above it gone) springs from where it was shown to where
     /// it is, as SwiftUI animates a stack's rows; its ancestors' offsets
@@ -545,6 +565,28 @@ pub const Fade = struct {
     clear: f32,
     ramp: f32,
 };
+
+/// Fast hash context for 64-bit box and cache ids.
+pub const IdContext = struct {
+    pub fn hash(_: IdContext, k: u64) u64 {
+        const x = k *% 0xbf58476d1ce4e5b9;
+        return x ^ (x >> 31);
+    }
+    pub fn eql(_: IdContext, a: u64, b: u64) bool {
+        return a == b;
+    }
+};
+
+pub fn IdMap(comptime V: type) type {
+    return std.HashMapUnmanaged(u64, V, IdContext, std.hash_map.default_max_load_percentage);
+}
+
+pub inline fn mixId(seed: u64, v: u64) u64 {
+    var x = seed +% (v ^ 0x9e3779b97f4a7c15);
+    x = (x ^ (x >> 30)) *% 0xbf58476d1ce4e5b9;
+    x = (x ^ (x >> 27)) *% 0x94d049bb133111eb;
+    return x ^ (x >> 31);
+}
 
 test "rect" {
     const r: Rect = .{ .x = 10, .y = 10, .w = 100, .h = 50 };

@@ -28,6 +28,7 @@ pub const Node = struct {
     flexible: bool = false,
     /// Built using the preceding size; a size change needs another frame.
     layout_dependent: bool = false,
+    paint_escape: bool = false,
     measured: types.Size = .{},
     rect: types.Rect = .{},
 };
@@ -73,7 +74,7 @@ pub const Interaction = struct {
     /// (`Context.adjustable`): a splitter, a slider.
     a11y_step: i8 = 0,
 };
-pub const Hit = struct { id: u64, index: u32, rect: types.Rect, scroll: bool, scroll_x: bool = false, wheel: bool = false };
+pub const Hit = struct { id: u64, index: u32, rect: types.Rect, scroll: bool, scroll_x: bool = false, wheel: bool = false, occlude: bool = false };
 pub const Cursor = enum { arrow, hand, text, resize_left_right, resize_up_down, open_hand, closed_hand, not_allowed, crosshair, custom };
 pub const A11yRole = @import("access.zig").Role;
 pub const A11yItem = @import("access.zig").Item;
@@ -110,6 +111,13 @@ pub const Context = struct {
     renderer: []const u8 = if (@import("text.zig").portable) "CPU" else "Metal",
     /// Wait for the display's refresh when presenting (Windows' Direct3D 11).
     vsync: bool = true,
+    /// What the display under the surface can show, as of this frame
+    /// (`DisplayInfo`; an SDR display's where the surface can't tell, and
+    /// what the Tester is given).
+    display_info: @import("gpu.zig").DisplayInfo = .{},
+    /// What the surface shows its pixels as, as of this frame
+    /// (`Surface.setColour`).
+    surface_colour: @import("gpu.zig").SurfaceColour = .sdr_srgb,
     /// `dt` is capped and reset after an idle frame, for animations;
     /// `frame_time` is the real gap, which a frame rate is read from.
     dt: f32 = 1.0 / 60.0,
@@ -123,14 +131,21 @@ pub const Context = struct {
     nodes: std.ArrayList(Node) = .empty,
     stack: std.ArrayList(u32) = .empty,
 
+    /// Skip the default root fill. An unset root background otherwise uses
+    /// the view's final theme. Set this for a transparent view, or for one
+    /// showing a material with the tint's alpha at 0.
     transparent_root: bool = false,
+    /// How opaque the root background is over a backdrop: 0 lets the
+    /// system's material through everywhere, 1 draws the theme's own
+    /// background as without one (`BackdropTint.opacity`).
+    root_alpha: f32 = 0,
     stage_rects: [4]types.Rect = @splat(.{}),
     stage_nodes: [4]u32 = @splat(none),
     stage_count: usize = 0,
     a11y_items: std.ArrayList(A11yItem) = .empty,
     // Kept across frames.
-    rects: std.AutoHashMapUnmanaged(u64, types.Rect) = .empty,
-    prev_rects: std.AutoHashMapUnmanaged(u64, types.Rect) = .empty,
+    rects: types.IdMap(types.Rect) = .empty,
+    prev_rects: types.IdMap(types.Rect) = .empty,
     hits: std.ArrayList(Hit) = .empty,
     next_hits: std.ArrayList(Hit) = .empty,
     anims: std.AutoHashMapUnmanaged(u64, Anim) = .empty,
@@ -236,8 +251,12 @@ pub const Context = struct {
     drop_targets: std.ArrayList(u64) = .empty,
     /// How far down from the top of a window with a hidden title bar
     /// its empty space moves the window, as a title bar does: a view with
-    /// a toolbar there makes it the toolbar's height.
+    /// a toolbar there makes it the toolbar's height. On macOS, the traffic
+    /// lights center vertically in it unless `traffic_lights` says otherwise.
     title_bar_height: f32 = 28,
+    /// Optional explicit macOS traffic-light center `(x, y)` for this frame,
+    /// overriding automatic centering in `title_bar_height`. Cleared each frame.
+    traffic_lights: ?types.Point = null,
     /// The window's edges the system draws over, in points: on iOS the
     /// status bar, the home indicator, the screen's corners and the
     /// keyboard; on Android the bars, the cutout and the keyboard; on
@@ -380,6 +399,7 @@ pub const Context = struct {
         c.cursor_hand = false;
         c.cursor_text = false;
         c.cursor = null;
+        c.traffic_lights = null;
         c.focused_text = null;
         c.focused_multiline = false;
         c.focused_password = false;
@@ -392,7 +412,7 @@ pub const Context = struct {
         c.building = true;
         c.nodes.append(c.gpa, .{
             .id = 0x9e3779b97f4a7c15,
-            .style = .{ .width = .{ .px = c.size.w }, .height = .{ .px = c.size.h }, .background = if (c.transparent_root) null else c.theme.background },
+            .style = .{ .width = .{ .px = c.size.w }, .height = .{ .px = c.size.h } },
         }) catch @panic("OOM");
         c.stack.append(c.gpa, 0) catch @panic("OOM");
     }
@@ -428,27 +448,26 @@ pub const Context = struct {
         if (@hasField(@TypeOf(c.text.images), "wants_frame") and c.text.images.wants_frame) c.animationFrame();
     }
 
-    fn childId(c: *Context, key: ?[]const u8) u64 {
+    pub fn childId(c: *Context, key: ?[]const u8) u64 {
         const parent = &c.nodes.items[c.stack.items[c.stack.items.len - 1]];
-        var h = std.hash.Wyhash.init(parent.id);
         const k = key orelse c.next_key;
         c.next_key = null;
         if (k) |v| {
-            h.update(v);
-        } else if (c.next_key_int) |n| {
-            h.update("#");
-            h.update(std.mem.asBytes(&n));
-        } else h.update(std.mem.asBytes(&parent.child_count));
-        c.next_key_int = null;
-        return h.final();
+            c.next_key_int = null;
+            return std.hash.Wyhash.hash(parent.id, v);
+        }
+        if (c.next_key_int) |n| {
+            c.next_key_int = null;
+            return types.mixId(parent.id ^ 0x517cc1b727220a95, n);
+        }
+        return types.mixId(parent.id, parent.child_count);
     }
 
-    fn add(c: *Context, new_node: Node) u32 {
+    fn addNode(c: *Context, id: u64, style: *const types.Style, content: Content) u32 {
         const parent_index = c.stack.items[c.stack.items.len - 1];
         const index: u32 = @intCast(c.nodes.items.len);
-        var n = new_node;
-        n.parent = parent_index;
-        c.nodes.append(c.gpa, n) catch @panic("OOM");
+        const n = c.nodes.addOne(c.gpa) catch @panic("OOM");
+        n.* = .{ .id = id, .parent = parent_index, .style = style.*, .content = content };
         const parent = &c.nodes.items[parent_index];
         if (parent.last_child == none) parent.first_child = index else c.nodes.items[parent.last_child].next = index;
         parent.last_child = index;
@@ -468,7 +487,7 @@ pub const Context = struct {
     }
 
     pub fn openImpl(c: *Context, style: types.Style, key: ?[]const u8) u32 {
-        const index = c.add(.{ .id = c.childId(key), .style = style });
+        const index = c.addNode(c.childId(key), &style, .none);
         c.stack.append(c.gpa, index) catch @panic("OOM");
         return index;
     }
@@ -500,23 +519,14 @@ pub const Context = struct {
     }
 
     pub fn leafImpl(c: *Context, style: types.Style, content: Content, key: ?[]const u8) u32 {
-        return c.add(.{ .id = c.childId(key), .style = style, .content = content });
+        return c.addNode(c.childId(key), &style, content);
     }
 
     pub fn node(c: *Context, index: u32) *Node {
         return &c.nodes.items[index];
     }
 
-    /// The id the next child of the open box will get.
-    pub fn peekId(c: *Context, key: ?[]const u8) u64 {
-        const saved = c.next_key;
-        const saved_int = c.next_key_int;
-        defer {
-            c.next_key = saved;
-            c.next_key_int = saved_int;
-        }
-        return c.childId(key);
-    }
+    pub const peekId = hooks.peekId;
 
     pub const interact = hooks.interact;
     pub const requestClose = hooks.requestClose;
@@ -540,39 +550,19 @@ pub const Context = struct {
     pub const shortcut = hooks.shortcut;
     pub const state = hooks.state;
     pub const animate = hooks.animate;
-
-    /// Asks for another frame as soon as the display can show it: for
-    /// views that animate from `time` every frame.
-    pub fn animationFrame(c: *Context) void {
-        c.animating = true;
-    }
-
-    /// This frame only slid a clip (a sidebar seam). The next display-link
-    /// tick may translate the last scene by `dx` instead of rebuilding.
-    pub fn clipShift(c: *Context, slot: f32, dx: f32) void {
-        c.retain.clip_shift = true;
-        c.retain.clip_slot = slot;
-        c.retain.clip_dx = dx;
-        c.animating = true;
-    }
-
-    /// From any thread (a decoder's, a worker's): a frame is wanted, drawn
-    /// at the display's next refresh. Lock-free; many asks before it runs
-    /// are one frame. Not after the window has closed.
-    pub fn requestFrameFromAnyThread(c: *const Context) void {
-        if (c.waker) |w| w.wake(w.ctx);
-    }
+    /// Asks for another frame as soon as the display can show it: for views
+    /// that animate from `time` every frame.
+    pub const animationFrame = hooks.animationFrame;
+    /// This frame only slid a clip (a sidebar seam).
+    pub const clipShift = hooks.clipShift;
+    /// From any thread: a frame is wanted at the display's next refresh.
+    pub const requestFrameFromAnyThread = hooks.requestFrameFromAnyThread;
+    /// Asks for another frame within `seconds`.
+    pub const frameIn = hooks.frameIn;
 
     pub const pointerOverText = hit_mod.pointerOverText;
     pub const capScroll = scroll_mod.capScroll;
     pub const scrollMoved = scroll_mod.scrollMoved;
-    /// Asks for another frame within `seconds`: for what changes now and
-    /// then (a spinner's step, a clock's second), without drawing every
-    /// refresh in between.
-    pub fn frameIn(c: *Context, seconds: f32) void {
-        c.frame_in = if (c.frame_in) |f| @min(f, seconds) else seconds;
-    }
-
     pub const addHit = hooks.addHit;
     const hit_mod = @import("context_hits.zig");
     pub const commitHits = hit_mod.commitHits;

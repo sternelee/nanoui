@@ -4,9 +4,10 @@
 //! asks about it, where copied text goes, a field's editing state, and the
 //! pointer and keys of this event.
 const std = @import("std");
+pub const Pen = @import("pen.zig").Pen;
 const types = @import("types.zig");
 
-pub const Key = enum { backspace, delete, left, right, up, down, home, end, enter, tab, escape, page_up, page_down, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12 };
+pub const Key = enum { backspace, delete, insert, left, right, up, down, home, end, enter, tab, escape, page_up, page_down, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12 };
 
 /// A key with modifiers, offered to the view before text editing sees it:
 /// characters lowercase, other keys as `Shortcut.up` and the like.
@@ -26,6 +27,7 @@ pub const Shortcut = struct {
     pub const enter: u21 = '\r';
     /// The Delete key above Return (backspace), and the forward delete.
     pub const backspace: u21 = 0x7f;
+    pub const insert: u21 = 0xF727;
     pub const forward_delete: u21 = 0xF728;
     pub const home: u21 = 0xF729;
     pub const end: u21 = 0xF72B;
@@ -53,11 +55,11 @@ pub const Shortcut = struct {
             const eq = std.ascii.eqlIgnoreCase;
             if (eq(p, "cmd")) s.cmd = true else if (eq(p, "ctrl")) s.ctrl = true else if (eq(p, "alt") or eq(p, "opt")) s.alt = true else if (eq(p, "shift")) s.shift = true else {
                 const named = [_]struct { []const u8, u21 }{
-                    .{ "enter", enter },        .{ "return", enter },                 .{ "escape", escape },  .{ "esc", escape },
-                    .{ "tab", tab },            .{ "up", up },                        .{ "down", down },      .{ "left", left },
-                    .{ "right", right },        .{ "space", ' ' },                    .{ "backspace", 0x7f }, .{ "delete", 0x7f },
-                    .{ "plus", '+' },           .{ "home", home },                    .{ "end", end },        .{ "pageup", page_up },
-                    .{ "pagedown", page_down }, .{ "forwarddelete", forward_delete },
+                    .{ "enter", enter },        .{ "return", enter },  .{ "escape", escape },                .{ "esc", escape },
+                    .{ "tab", tab },            .{ "up", up },         .{ "down", down },                    .{ "left", left },
+                    .{ "right", right },        .{ "space", ' ' },     .{ "backspace", 0x7f },               .{ "delete", 0x7f },
+                    .{ "plus", '+' },           .{ "home", home },     .{ "end", end },                      .{ "pageup", page_up },
+                    .{ "pagedown", page_down }, .{ "insert", insert }, .{ "forwarddelete", forward_delete },
                 };
                 s.key = for (named) |n| {
                     if (eq(p, n[0])) break n[1];
@@ -91,7 +93,8 @@ pub const Shortcut = struct {
 /// pasted text, an input method's composition, and editing commands.
 pub const TextOp = union(enum) {
     insert: []const u8,
-    /// Text being composed (underlined), with the selection inside it.
+    /// Text being composed (underlined). The selection is in UTF-8 bytes
+    /// relative to the start of this text.
     set_marked: struct { text: []const u8, sel_start: usize, sel_len: usize },
     unmark,
     /// A selection set from outside (iOS's text input): byte offsets.
@@ -227,8 +230,20 @@ pub const Input = struct {
     /// The button went down / up in this event.
     pressed: bool = false,
     released: bool = false,
+    /// The pointer stream ended without a release (for example, a drag
+    /// replaced by a pinch). A pending edit can roll back instead of landing.
+    pointer_cancelled: bool = false,
     /// Which button the last press was.
     button: Button = .left,
+    /// The pointer is a pen (a tablet's, a pen display's, a browser's
+    /// pen pointer): its pressure, tilt and buttons at `mouse`. Null for a
+    /// mouse, a trackpad or a finger. State, not an edge: it holds until
+    /// the next pointer event says otherwise. Filled on macOS, Windows and
+    /// the web.
+    pen: ?Pen = null,
+    /// Host state: the pen in proximity is its eraser end (macOS reports
+    /// it once, as the pen comes near).
+    pen_eraser_near: bool = false,
     /// The secondary button went down in this event: the right one, or a
     /// Control-click on the Mac. It isn't a press (`pressed` stays false):
     /// it asks for a box's context menu (`Div.secondaryClicked`).
@@ -329,6 +344,7 @@ pub const Input = struct {
     pub fn clearEdges(i: *Input) void {
         i.pressed = false;
         i.released = false;
+        i.pointer_cancelled = false;
         i.secondary = false;
         i.scroll = .{};
         i.scroll_phase = .none;
@@ -347,3 +363,9 @@ pub const Input = struct {
         i.repeat = false;
     }
 };
+
+test "Shortcut.parse handles insert key" {
+    const s = Shortcut.parse("insert").?;
+    try std.testing.expectEqual(Shortcut.insert, s.key);
+    try std.testing.expect(!s.ctrl and !s.shift);
+}
