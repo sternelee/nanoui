@@ -106,6 +106,9 @@ pub const Div = struct {
     pub fn maxH(d: Div, v: f32) Div {
         return d.set("max_height", v);
     }
+    pub fn minH(d: Div, v: f32) Div {
+        return d.set("min_height", v);
+    }
 
     // Alignment.
     pub fn itemsStart(d: Div) Div {

@@ -166,6 +166,9 @@ apps/nanoterm/        the first app: a Warp-like terminal with ACP agents
 apps/nanomon/         a small activity monitor (libproc, Mach, /proc)
 apps/nanobrowser/     a web browser with its own engine, no webview (HTML, CSS, layout, JavaScript); its README says what it is not
 apps/nanomail/        a JMAP mail client for macOS and iOS
+apps/herdr-mobile/    herdr's board of coding agents (an Ink design, rewritten): native UI
+                      on every platform, an SSH client of its own, and the machine the
+                      app runs on answering as a herdr host (src/net/host_ops.zig)
 apps/nanocua/         computer use for agents: MCP over a socket, the accessibility tree, input
                       and screenshots in one app in the background, a panel with a kill switch
                       (macOS). Vendored from codegraff, under its license, not MIT: change it
